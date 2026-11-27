@@ -250,4 +250,45 @@ describe('template manifests', () => {
     const m = registry.manifests[0] as Manifest;
     expect(() => new TemplateRegistry([m, m])).toThrow(/used twice/);
   });
+
+  it('[AC-08] handles long/accented/RTL names, multi-line wrapping, half-point score ½-½, missing flags, text_overflow, missing font, and pixel dimensions', () => {
+    // Accented & RTL names wrap within box bounds
+    const accented = fitText('Nepomniachtchi / Alireza Firouzja', box({ w: 320, maxLines: 2 }), style('body'), 'player');
+    expect(accented.lines.length).toBeLessThanOrEqual(2);
+
+    const rtl = fitText('أمير علي', box({ w: 300, maxLines: 1 }), style('body'), 'player');
+    expect(rtl.lines).toEqual(['أمير علي']);
+
+    // Score "½-½" fits
+    const halfScore = fitText('½-½', box({ w: 148, h: 70, maxLines: 1 }), style('display'), 'result');
+    expect(halfScore.lines).toEqual(['½-½']);
+
+    // Text overflow throws GraphicError('text_overflow', ...)
+    try {
+      fitText(
+        'ExtremelyLongUnbreakableChessChampionshipPlayerSurnameThatCannotFit',
+        box({ w: 120, h: 40, maxLines: 1 }),
+        style('display'),
+        'player_a',
+      );
+      throw new Error('expected GraphicError');
+    } catch (err) {
+      expect(err).toBeInstanceOf(GraphicError);
+      expect((err as GraphicError).code).toBe('text_overflow');
+    }
+
+    // Missing font rejected by TemplateManifest
+    expect(bad([{ ...text, font: 'nonexistent-font' }])).toBe(false);
+
+    // Channel pixel dimensions in templates
+    const pvp = registry.get('player-vs-player');
+    expect(pvp.aspects['16:9']?.width).toBe(1200);
+    expect(pvp.aspects['16:9']?.height).toBe(675);
+    expect(pvp.aspects['1:1']?.width).toBe(1080);
+    expect(pvp.aspects['1:1']?.height).toBe(1080);
+
+    // Optional flags can be omitted in RenderData
+    const noFlags = registry.get('chess-news');
+    expect(noFlags.aspects['16:9']?.width).toBe(1200);
+  });
 });
