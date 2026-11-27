@@ -152,84 +152,105 @@ describe('scheduling tick and recovery (scenarios 1-10)', () => {
   });
 
   it('5. Downtime handling: late slot within stale window creates opportunity; expired slot creates none; coalesced earlier slots', async () => {
-    // 5a. Downtime within stale window: last tick Fri 08:00Z, next tick Fri 11:00Z (late by 7200s)
-    // Clean earlier opportunities for test
-    await prisma.post_opportunities.deleteMany({ where: { post_type_id: '1.1' } });
-    await prisma.schedules.updateMany({
-      where: { post_type_id: '1.1' },
-      data: { cursor_at: new Date('2026-11-20T08:00:00Z') },
-    });
-
-    const t11 = new Date('2026-11-20T11:00:00Z');
-    const lateSummary = await runSchedulerTick({ db: prisma, resolvers, logger: silentLogger }, { now: t11 });
-    expect(lateSummary.created).toBe(1);
-
-    const lateLog = await prisma.trigger_log.findFirstOrThrow({
-      where: {
-        post_type_id: '1.1',
-        outcome: 'created',
-        slot_at: new Date('2026-11-20T09:00:00Z'),
-      },
-    });
-    expect((lateLog.detail as Record<string, unknown>).lateBySeconds).toBe(7200);
-
-    // 5b. Downtime past stale window: last tick Fri Nov 20, next tick Tuesday Nov 24 (staleAfterMinutes = 1440 = 24h)
-    // Slot was Nov 20 09:00Z, next tick Nov 24 10:00Z is 4 days later -> expired!
-    await prisma.post_opportunities.deleteMany({ where: { post_type_id: '1.1' } });
-    await prisma.schedules.updateMany({
-      where: { post_type_id: '1.1' },
-      data: { cursor_at: new Date('2026-11-20T08:00:00Z') },
-    });
-
-    const tTuesday = new Date('2026-11-24T10:00:00Z');
-    const expiredSummary = await runSchedulerTick({ db: prisma, resolvers, logger: silentLogger }, { now: tTuesday });
-    expect(expiredSummary.created).toBe(0);
-    expect(expiredSummary.missed).toBe(1);
-
-    const expiredLog = await prisma.trigger_log.findFirst({
-      where: { post_type_id: '1.1', outcome: 'missed_expired' },
-    });
-    expect(expiredLog).toBeDefined();
-
-    // 5c. Multiple slots with daily schedule & stale window = 5000: 1 created (latest) and missed_coalesced for others
-    const coalescedType = 'test-coalesce';
-    const baseDailyCfg = {
-      ...configSet.configs[0]!.config,
-      id: coalescedType,
-      schedule: [{ kind: 'daily', time: '09:00' }],
-      staleAfterMinutes: 5000,
+    const registerTempType = async (
+      id: string,
+      name: string,
+      override: Partial<typeof configSet.configs[0]['config']>,
+    ) => {
+      const cfg = {
+        ...configSet.configs[0]!.config,
+        ...override,
+        id,
+        name,
+        phases: [],
+      };
+      const hash = configHash(cfg as typeof configSet.configs[0]['config']);
+      await prisma.post_types.create({ data: { id, name, enabled: true } });
+      await prisma.post_configs.create({
+        data: {
+          post_type_id: id,
+          version: 1,
+          config_json: cfg as unknown as Prisma.InputJsonValue,
+          content_hash: hash,
+          file_hash: hash,
+          origin: 'file',
+          is_active: true,
+        },
+      });
     };
-    const cHash = configHash(baseDailyCfg as typeof configSet.configs[0]['config']);
-    await prisma.post_types.create({
-      data: { id: coalescedType, name: 'Coalesce Test', enabled: true },
-    });
-    await prisma.post_configs.create({
-      data: {
-        post_type_id: coalescedType,
-        version: 1,
-        config_json: baseDailyCfg as unknown as Prisma.InputJsonValue,
-        content_hash: cHash,
-        file_hash: cHash,
-        origin: 'file',
-        is_active: true,
-      },
-    });
 
-    // Anchor & cursor at Nov 20 08:00Z
-    const tAnchor = new Date('2026-11-20T08:00:00Z');
-    await runSchedulerTick({ db: prisma, resolvers, logger: silentLogger }, { now: tAnchor });
+    try {
+      // 5a. Downtime within stale window: last tick Fri 08:00Z, next tick Fri 11:00Z (late by 7200s)
+      await registerTempType('99.1', 'Late Slot Test', {});
+      await runSchedulerTick(
+        { db: prisma, resolvers, logger: silentLogger },
+        { now: new Date('2026-11-20T08:00:00Z') },
+      );
 
-    // Tick Nov 23 10:00Z (3 daily slots: Nov 21 09:00Z, Nov 22 09:00Z, Nov 23 09:00Z)
-    const t3Days = new Date('2026-11-23T10:00:00Z');
-    const coalSummary = await runSchedulerTick({ db: prisma, resolvers, logger: silentLogger }, { now: t3Days });
-    expect(coalSummary.created).toBe(1); // latest slot Nov 23
-    expect(coalSummary.missed).toBe(2);  // earlier 2 slots coalesced
+      const t11 = new Date('2026-11-20T11:00:00Z');
+      const lateSummary = await runSchedulerTick({ db: prisma, resolvers, logger: silentLogger }, { now: t11 });
+      expect(lateSummary.created).toBe(1);
 
-    const coalLog = await prisma.trigger_log.findFirst({
-      where: { post_type_id: coalescedType, outcome: 'missed_coalesced' },
-    });
-    expect(coalLog).toBeDefined();
-    expect(((coalLog!.detail as Record<string, unknown>).missedSlots as string[]).length).toBe(2);
+      const lateLog = await prisma.trigger_log.findFirstOrThrow({
+        where: {
+          post_type_id: '99.1',
+          outcome: 'created',
+          slot_at: new Date('2026-11-20T09:00:00Z'),
+        },
+      });
+      expect((lateLog.detail as Record<string, unknown>).lateBySeconds).toBe(7200);
+      await prisma.post_configs.updateMany({ where: { post_type_id: '99.1' }, data: { is_active: false } });
+
+      // 5b. Downtime past stale window: last tick Fri Nov 20, next tick Tuesday Nov 24 (staleAfterMinutes = 1440 = 24h)
+      // Slot was Nov 20 09:00Z, next tick Nov 24 10:00Z is 4 days later -> expired!
+      await registerTempType('99.2', 'Expired Slot Test', {});
+      await runSchedulerTick(
+        { db: prisma, resolvers, logger: silentLogger },
+        { now: new Date('2026-11-20T08:00:00Z') },
+      );
+
+      const tTuesday = new Date('2026-11-24T10:00:00Z');
+      const expiredSummary = await runSchedulerTick({ db: prisma, resolvers, logger: silentLogger }, { now: tTuesday });
+      expect(expiredSummary.created).toBe(0);
+      expect(expiredSummary.missed).toBe(1);
+
+      const expiredLog = await prisma.trigger_log.findFirst({
+        where: { post_type_id: '99.2', outcome: 'missed_expired' },
+      });
+      expect(expiredLog).toBeDefined();
+      await prisma.post_configs.updateMany({ where: { post_type_id: '99.2' }, data: { is_active: false } });
+
+      // 5c. Multiple slots with daily schedule & stale window = 5000: 1 created (latest) and missed_coalesced for others
+      const coalescedType = '99.3';
+      await registerTempType(coalescedType, 'Coalesce Test', {
+        schedule: [{ kind: 'daily', time: '09:00' }],
+        retryPolicy: {
+          ...configSet.configs[0]!.config.retryPolicy,
+          staleAfterMinutes: 5000,
+        },
+      });
+
+      // Anchor & cursor at Nov 20 08:00Z
+      const tAnchor = new Date('2026-11-20T08:00:00Z');
+      await runSchedulerTick({ db: prisma, resolvers, logger: silentLogger }, { now: tAnchor });
+
+      // Tick Nov 23 10:00Z (3 daily slots: Nov 21 09:00Z, Nov 22 09:00Z, Nov 23 09:00Z)
+      const t3Days = new Date('2026-11-23T10:00:00Z');
+      const coalSummary = await runSchedulerTick({ db: prisma, resolvers, logger: silentLogger }, { now: t3Days });
+      expect(coalSummary.created).toBe(1); // latest slot Nov 23
+      expect(coalSummary.missed).toBe(2);  // earlier 2 slots coalesced
+
+      const coalLog = await prisma.trigger_log.findFirst({
+        where: { post_type_id: coalescedType, outcome: 'missed_coalesced' },
+      });
+      expect(coalLog).toBeDefined();
+      expect(((coalLog!.detail as Record<string, unknown>).missedSlots as string[]).length).toBe(2);
+    } finally {
+      await prisma.post_configs.updateMany({
+        where: { post_type_id: { in: ['99.1', '99.2', '99.3'] } },
+        data: { is_active: false },
+      });
+    }
   });
 
   it('6. Disabled: runtime override enabled:false makes row inactive/config_disabled, clearing resumes without backlog; post_type_disabled', async () => {
@@ -239,23 +260,25 @@ describe('scheduling tick and recovery (scenarios 1-10)', () => {
       data: { cursor_at: new Date('2026-11-26T08:00:00Z') },
     });
 
-    // Disable via override
-    await setOverride(prisma, configSet, '1.1', { enabled: false }, 'admin');
+    try {
+      // Disable via override
+      await setOverride(prisma, configSet, '1.1', { enabled: false }, 'admin');
 
-    // Tick across Friday Nov 27
-    const tFri = new Date('2026-11-27T10:00:00Z');
-    const disSummary = await runSchedulerTick({ db: prisma, resolvers, logger: silentLogger }, { now: tFri });
-    expect(disSummary.created).toBe(0);
+      // Tick across Friday Nov 27
+      const tFri = new Date('2026-11-27T10:00:00Z');
+      const disSummary = await runSchedulerTick({ db: prisma, resolvers, logger: silentLogger }, { now: tFri });
+      expect(disSummary.created).toBe(0);
 
-    const schedDisabled = await prisma.schedules.findFirstOrThrow({
-      where: { post_type_id: '1.1' },
-    });
-    expect(schedDisabled.state).toBe('inactive');
-    expect(schedDisabled.inactive_reason).toBe('config_disabled');
-    expect(schedDisabled.cursor_at.toISOString()).toBe(tFri.toISOString());
-
-    // Clear override
-    await clearOverride(prisma, configSet, '1.1', 'admin');
+      const schedDisabled = await prisma.schedules.findFirstOrThrow({
+        where: { post_type_id: '1.1' },
+      });
+      expect(schedDisabled.state).toBe('inactive');
+      expect(schedDisabled.inactive_reason).toBe('config_disabled');
+      expect(schedDisabled.cursor_at.toISOString()).toBe(tFri.toISOString());
+    } finally {
+      // Clear override
+      await clearOverride(prisma, configSet, '1.1', 'admin');
+    }
 
     // Tick across next Friday Dec 4: fires normally, no backlog of Nov 27
     const tNextFri = new Date('2026-12-04T10:00:00Z');
@@ -273,20 +296,22 @@ describe('scheduling tick and recovery (scenarios 1-10)', () => {
       where: { id: '1.1' },
       data: { enabled: false },
     });
-    const ptDisSummary = await runSchedulerTick({ db: prisma, resolvers, logger: silentLogger }, { now: tNextFri });
-    expect(ptDisSummary.created).toBe(0);
+    try {
+      const ptDisSummary = await runSchedulerTick({ db: prisma, resolvers, logger: silentLogger }, { now: tNextFri });
+      expect(ptDisSummary.created).toBe(0);
 
-    const schedPtDis = await prisma.schedules.findFirstOrThrow({
-      where: { post_type_id: '1.1' },
-    });
-    expect(schedPtDis.state).toBe('inactive');
-    expect(schedPtDis.inactive_reason).toBe('post_type_disabled');
-
-    // Re-enable post_types
-    await prisma.post_types.update({
-      where: { id: '1.1' },
-      data: { enabled: true },
-    });
+      const schedPtDis = await prisma.schedules.findFirstOrThrow({
+        where: { post_type_id: '1.1' },
+      });
+      expect(schedPtDis.state).toBe('inactive');
+      expect(schedPtDis.inactive_reason).toBe('post_type_disabled');
+    } finally {
+      // Re-enable post_types
+      await prisma.post_types.update({
+        where: { id: '1.1' },
+        data: { enabled: true },
+      });
+    }
   });
 
   it('7. Suspension: suspendSchedules prevents execution, auto-resumes after until without backlog, writes audit row', async () => {
@@ -429,7 +454,7 @@ describe('scheduling tick and recovery (scenarios 1-10)', () => {
   });
 
   it('10. DST end-to-end: America/New_York weekly rule fires at 13:00Z on Oct 30 and 14:00Z on Nov 6 2026', async () => {
-    const nyPostType = 'test-dst-ny';
+    const nyPostType = '99.4';
     const nyConfig = {
       ...configSet.configs[0]!.config,
       id: nyPostType,
@@ -455,29 +480,33 @@ describe('scheduling tick and recovery (scenarios 1-10)', () => {
 
     const nyResolvers = new ContextResolvers();
 
-    // 1. Anchor & cursor on Oct 25 2026
-    const tAnchor = new Date('2026-10-25T00:00:00Z');
-    await runSchedulerTick({ db: prisma, resolvers: nyResolvers, logger: silentLogger }, { now: tAnchor });
+    try {
+      // 1. Anchor & cursor on Oct 25 2026
+      const tAnchor = new Date('2026-10-25T00:00:00Z');
+      await runSchedulerTick({ db: prisma, resolvers: nyResolvers, logger: silentLogger }, { now: tAnchor });
 
-    // 2. Tick after Friday Oct 30 09:00 EDT (13:00Z)
-    const tOct30 = new Date('2026-10-30T15:00:00Z');
-    const octSummary = await runSchedulerTick({ db: prisma, resolvers: nyResolvers, logger: silentLogger }, { now: tOct30 });
-    expect(octSummary.created).toBe(1);
+      // 2. Tick after Friday Oct 30 09:00 EDT (13:00Z)
+      const tOct30 = new Date('2026-10-30T15:00:00Z');
+      const octSummary = await runSchedulerTick({ db: prisma, resolvers: nyResolvers, logger: silentLogger }, { now: tOct30 });
+      expect(octSummary.created).toBe(1);
 
-    const oppOct = await prisma.post_opportunities.findFirstOrThrow({
-      where: { post_type_id: nyPostType, dedupe_key: { contains: 's20261030' } },
-    });
-    expect(oppOct.scheduled_for?.toISOString()).toBe('2026-10-30T13:00:00.000Z');
+      const oppOct = await prisma.post_opportunities.findFirstOrThrow({
+        where: { post_type_id: nyPostType, dedupe_key: { contains: 's20261030' } },
+      });
+      expect(oppOct.scheduled_for?.toISOString()).toBe('2026-10-30T13:00:00.000Z');
 
-    // 3. Tick after Friday Nov 6 09:00 EST (14:00Z) (DST changed Nov 1)
-    const tNov6 = new Date('2026-11-06T15:00:00Z');
-    const novSummary = await runSchedulerTick({ db: prisma, resolvers: nyResolvers, logger: silentLogger }, { now: tNov6 });
-    expect(novSummary.created).toBe(1);
+      // 3. Tick after Friday Nov 6 09:00 EST (14:00Z) (DST changed Nov 1)
+      const tNov6 = new Date('2026-11-06T15:00:00Z');
+      const novSummary = await runSchedulerTick({ db: prisma, resolvers: nyResolvers, logger: silentLogger }, { now: tNov6 });
+      expect(novSummary.created).toBe(1);
 
-    const oppNov = await prisma.post_opportunities.findFirstOrThrow({
-      where: { post_type_id: nyPostType, dedupe_key: { contains: 's20261106' } },
-    });
-    expect(oppNov.scheduled_for?.toISOString()).toBe('2026-11-06T14:00:00.000Z');
+      const oppNov = await prisma.post_opportunities.findFirstOrThrow({
+        where: { post_type_id: nyPostType, dedupe_key: { contains: 's20261106' } },
+      });
+      expect(oppNov.scheduled_for?.toISOString()).toBe('2026-11-06T14:00:00.000Z');
+    } finally {
+      await prisma.post_configs.updateMany({ where: { post_type_id: nyPostType }, data: { is_active: false } });
+    }
   });
 });
 
