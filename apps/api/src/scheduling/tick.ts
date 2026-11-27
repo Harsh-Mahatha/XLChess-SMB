@@ -89,10 +89,10 @@ export async function runSchedulerTick(
           | 'held_for_review'
           | null = null;
 
-        if (!postType.enabled) {
-          inactiveBase = 'post_type_disabled';
-        } else if (!config.enabled) {
+        if (!config.enabled) {
           inactiveBase = 'config_disabled';
+        } else if (!postType.enabled) {
+          inactiveBase = 'post_type_disabled';
         } else if (isSuspended) {
           inactiveBase = 'suspended';
         }
