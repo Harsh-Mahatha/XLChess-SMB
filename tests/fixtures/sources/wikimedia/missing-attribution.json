@@ -1,0 +1,28 @@
+{
+  "batchcomplete": true,
+  "query": {
+    "pages": [
+      {
+        "pageid": 301,
+        "ns": 6,
+        "title": "File:Missing_Attribution.jpg",
+        "imageinfo": [
+          {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/1/12/Missing_Attribution.jpg",
+            "descriptionurl": "https://commons.wikimedia.org/wiki/File:Missing_Attribution.jpg",
+            "width": 2400,
+            "height": 1600,
+            "size": 650000,
+            "mime": "image/jpeg",
+            "sha1": "1111111111111111111111111111111111111111",
+            "extmetadata": {
+              "LicenseShortName": { "value": "CC BY 4.0", "source": "commons-desc-page" },
+              "LicenseUrl": { "value": "https://creativecommons.org/licenses/by/4.0/", "source": "commons-desc-page" },
+              "AttributionRequired": { "value": "true", "source": "commons-desc-page" }
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

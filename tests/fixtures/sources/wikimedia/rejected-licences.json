@@ -1,0 +1,71 @@
+{
+  "batchcomplete": true,
+  "query": {
+    "pages": [
+      {
+        "pageid": 201,
+        "ns": 6,
+        "title": "File:Rejected_NC.jpg",
+        "imageinfo": [
+          {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/d/de/Rejected_NC.jpg",
+            "descriptionurl": "https://commons.wikimedia.org/wiki/File:Rejected_NC.jpg",
+            "width": 2000,
+            "height": 1500,
+            "size": 600000,
+            "mime": "image/jpeg",
+            "sha1": "dddddddddddddddddddddddddddddddddddddddd",
+            "extmetadata": {
+              "LicenseShortName": { "value": "CC BY-NC 4.0", "source": "commons-desc-page" },
+              "LicenseUrl": { "value": "https://creativecommons.org/licenses/by-nc/4.0/", "source": "commons-desc-page" },
+              "Artist": { "value": "Test Author", "source": "commons-desc-page" },
+              "AttributionRequired": { "value": "true", "source": "commons-desc-page" }
+            }
+          }
+        ]
+      },
+      {
+        "pageid": 202,
+        "ns": 6,
+        "title": "File:Rejected_ND.jpg",
+        "imageinfo": [
+          {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/e/ef/Rejected_ND.jpg",
+            "descriptionurl": "https://commons.wikimedia.org/wiki/File:Rejected_ND.jpg",
+            "width": 2000,
+            "height": 1500,
+            "size": 600000,
+            "mime": "image/jpeg",
+            "sha1": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            "extmetadata": {
+              "LicenseShortName": { "value": "CC BY-ND 4.0", "source": "commons-desc-page" },
+              "LicenseUrl": { "value": "https://creativecommons.org/licenses/by-nd/4.0/", "source": "commons-desc-page" },
+              "Artist": { "value": "Test Author", "source": "commons-desc-page" },
+              "AttributionRequired": { "value": "true", "source": "commons-desc-page" }
+            }
+          }
+        ]
+      },
+      {
+        "pageid": 203,
+        "ns": 6,
+        "title": "File:Rejected_Unknown.jpg",
+        "imageinfo": [
+          {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/f/f0/Rejected_Unknown.jpg",
+            "descriptionurl": "https://commons.wikimedia.org/wiki/File:Rejected_Unknown.jpg",
+            "width": 2000,
+            "height": 1500,
+            "size": 600000,
+            "mime": "image/jpeg",
+            "sha1": "ffffffffffffffffffffffffffffffffffffffff",
+            "extmetadata": {
+              "LicenseShortName": { "value": "Custom Licence", "source": "commons-desc-page" },
+              "Artist": { "value": "Test Author", "source": "commons-desc-page" }
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

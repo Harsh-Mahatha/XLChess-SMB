@@ -1,0 +1,75 @@
+{
+  "batchcomplete": true,
+  "query": {
+    "pages": [
+      {
+        "pageid": 101,
+        "ns": 6,
+        "title": "File:Gukesh_2026_CCBYSA.jpg",
+        "imageinfo": [
+          {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/a/ab/Gukesh_2026_CCBYSA.jpg",
+            "descriptionurl": "https://commons.wikimedia.org/wiki/File:Gukesh_2026_CCBYSA.jpg",
+            "width": 2400,
+            "height": 1600,
+            "size": 850000,
+            "mime": "image/jpeg",
+            "sha1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "extmetadata": {
+              "LicenseShortName": { "value": "CC BY-SA 4.0", "source": "commons-desc-page" },
+              "LicenseUrl": { "value": "https://creativecommons.org/licenses/by-sa/4.0", "source": "commons-desc-page" },
+              "Artist": { "value": "<a href=\"//commons.wikimedia.org/wiki/User:ChessPhotog\">ChessPhotog</a>", "source": "commons-desc-page" },
+              "AttributionRequired": { "value": "true", "source": "commons-desc-page" },
+              "DateTimeOriginal": { "value": "2026-11-10 12:00:00", "source": "commons-desc-page" }
+            }
+          }
+        ]
+      },
+      {
+        "pageid": 102,
+        "ns": 6,
+        "title": "File:Sindarov_2026_CCBY.jpg",
+        "imageinfo": [
+          {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/b/bc/Sindarov_2026_CCBY.jpg",
+            "descriptionurl": "https://commons.wikimedia.org/wiki/File:Sindarov_2026_CCBY.jpg",
+            "width": 2000,
+            "height": 1500,
+            "size": 720000,
+            "mime": "image/jpeg",
+            "sha1": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "extmetadata": {
+              "LicenseShortName": { "value": "CC BY 4.0", "source": "commons-desc-page" },
+              "LicenseUrl": { "value": "https://creativecommons.org/licenses/by/4.0", "source": "commons-desc-page" },
+              "Artist": { "value": "Maria Ivanova", "source": "commons-desc-page" },
+              "AttributionRequired": { "value": "true", "source": "commons-desc-page" },
+              "DateTimeOriginal": { "value": "2026-11-11 10:00:00", "source": "commons-desc-page" }
+            }
+          }
+        ]
+      },
+      {
+        "pageid": 103,
+        "ns": 6,
+        "title": "File:Dubai_Venue_CC0.jpg",
+        "imageinfo": [
+          {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/c/cd/Dubai_Venue_CC0.jpg",
+            "descriptionurl": "https://commons.wikimedia.org/wiki/File:Dubai_Venue_CC0.jpg",
+            "width": 3000,
+            "height": 2000,
+            "size": 910000,
+            "mime": "image/jpeg",
+            "sha1": "cccccccccccccccccccccccccccccccccccccccc",
+            "extmetadata": {
+              "LicenseShortName": { "value": "CC0", "source": "commons-desc-page" },
+              "LicenseUrl": { "value": "https://creativecommons.org/publicdomain/zero/1.0/", "source": "commons-desc-page" },
+              "AttributionRequired": { "value": "false", "source": "commons-desc-page" },
+              "DateTimeOriginal": { "value": "2026-11-05 09:00:00", "source": "commons-desc-page" }
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

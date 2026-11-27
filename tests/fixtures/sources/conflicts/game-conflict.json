@@ -1,0 +1,37 @@
+{
+  "claimKey": "game.result",
+  "sources": [
+    {
+      "sourceId": "D3",
+      "reliability": "structured_feed",
+      "game": {
+        "sourceId": "D3",
+        "externalId": "game7xyz",
+        "eventExternalId": "XtrsoyoQ",
+        "round": "7",
+        "white": { "name": "Gukesh D" },
+        "black": { "name": "Sindarov J" },
+        "result": "1-0",
+        "url": "https://lichess.org/broadcast/wcc/round-7/round7id/game7xyz",
+        "pgn": "[Event \"WCC\"]\n[White \"Gukesh D\"]\n[Black \"Sindarov J\"]\n[Result \"1-0\"]\n\n1. e4 e5 1-0\n",
+        "headers": { "Result": "1-0" }
+      }
+    },
+    {
+      "sourceId": "D4",
+      "reliability": "publication",
+      "game": {
+        "sourceId": "D4",
+        "externalId": "twic-game-7",
+        "eventExternalId": "wcc-2026",
+        "round": "7",
+        "white": { "name": "Gukesh D" },
+        "black": { "name": "Sindarov J" },
+        "result": "0-1",
+        "url": "https://theweekinchess.com/chessnews/wcc-2026-game-7",
+        "pgn": "[Event \"WCC\"]\n[White \"Gukesh D\"]\n[Black \"Sindarov J\"]\n[Result \"0-1\"]\n\n1. e4 e5 0-1\n",
+        "headers": { "Result": "0-1" }
+      }
+    }
+  ]
+}

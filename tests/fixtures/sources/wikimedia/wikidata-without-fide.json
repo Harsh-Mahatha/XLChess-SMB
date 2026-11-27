@@ -1,0 +1,21 @@
+{
+  "search": {
+    "query": {
+      "search": []
+    }
+  },
+  "entities": {
+    "entities": {
+      "Q999999": {
+        "claims": {
+          "P18": [
+            {
+              "rank": "normal",
+              "mainsnak": { "datavalue": { "value": "Unverified_Person.jpg", "type": "string" } }
+            }
+          ]
+        }
+      }
+    }
+  }
+}
