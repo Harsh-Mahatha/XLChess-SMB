@@ -22,6 +22,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:integration": "vitest run --config vitest.integration.config.ts",
+    "test:e2e": "vitest run --config vitest.e2e.config.ts",
+    "test:all": "npm test && npm run test:integration && npm run test:e2e",
     "config:validate": "npm run config:validate -w @smb/api",
     "db:start": "supabase start",
     "db:stop": "supabase stop",
