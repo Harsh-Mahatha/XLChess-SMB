@@ -16,6 +16,10 @@ import {
   readConfigDir,
   type RawConfigFiles,
 } from '../../../apps/api/src/config/loader.js';
+import {
+  loadTemplates,
+  templateReferenceIssues,
+} from '../../../apps/api/src/graphics/registry.js';
 
 const fixture = (name: string): unknown =>
   JSON.parse(readFileSync(join(import.meta.dirname, '../../fixtures/config', name), 'utf8'));
@@ -289,5 +293,98 @@ describe('adding a subtype needs configuration only', () => {
     expect(otd.schedule).toEqual([{ kind: 'daily', time: '08:00' }]);
     expect(otd.timezone).toBe('Europe/London');
     expect(resolvePhase(otd, null).schedule).toEqual(otd.schedule);
+  });
+});
+
+describe('[AC-01] extended schema, cross-reference and precedence checks', () => {
+  it('rejects unknown fields, wrong types, schemaVersion mismatches, zero limits, and invalid retryPolicy', () => {
+    const extraCases: [string, (r: Mutable) => void, RegExp][] = [
+      ['wrong type for priority', (r) => (wcc(r).priority = '10'), /priority/],
+      ['wrong type for enabled', (r) => (wcc(r).enabled = 'yes'), /enabled/],
+      ['schemaVersion mismatch on post type', (r) => (wcc(r).schemaVersion = 2), /schemaVersion/],
+      [
+        'schemaVersion mismatch on channels',
+        (r) => ((r.channels as Record<string, unknown>).schemaVersion = 99),
+        /schemaVersion/,
+      ],
+      [
+        'unknown field in retryPolicy',
+        (r) => (wcc(r).retryPolicy.unknownField = 1),
+        /Unrecognized key/,
+      ],
+      [
+        'retryPolicy maxAttempts 0',
+        (r) => (wcc(r).retryPolicy.maxAttempts = 0),
+        /retryPolicy\.maxAttempts/,
+      ],
+      [
+        'negative backoffSeconds',
+        (r) => (wcc(r).retryPolicy.backoffSeconds = -5),
+        /retryPolicy\.backoffSeconds/,
+      ],
+      [
+        'channel with maxTextLength 0',
+        (r) => {
+          const ch = (r.channels as { channels: Array<{ maxTextLength: number }> }).channels[0]!;
+          ch.maxTextLength = 0;
+        },
+        /maxTextLength/,
+      ],
+      [
+        'duplicate channel id',
+        (r) => {
+          const chs = (r.channels as { channels: Array<Record<string, unknown>> }).channels;
+          chs.push({ ...chs[0] });
+        },
+        /channel ids must be unique/,
+      ],
+      [
+        'duplicate source id',
+        (r) => {
+          const srcs = (r.sources as { sources: Array<Record<string, unknown>> }).sources;
+          srcs.push({ ...srcs[0] });
+        },
+        /source ids must be unique/,
+      ],
+      [
+        'invalid interval minutes',
+        (r) => (wcc(r).schedule = [{ kind: 'interval', everyMinutes: 1 }]),
+        /everyMinutes/,
+      ],
+    ];
+
+    for (const [label, mutate, expected] of extraCases) {
+      const r = raw();
+      mutate(r);
+      expect(issuesOf(r), label).toMatch(expected);
+    }
+  });
+
+  it('rejects a post type referencing a missing template', () => {
+    const set = loadConfigSet();
+    const broken = set.configs.map((c) => ({
+      ...c,
+      config: { ...c.config, imageRules: { ...c.config.imageRules, template: 'missing-tpl' } },
+    }));
+    const issues = templateReferenceIssues(broken, loadTemplates());
+    expect(issues.join('\n')).toMatch(/missing-tpl/);
+  });
+
+  it('enforces post-type default -> phase overlay -> runtime override precedence', () => {
+    const base = loaded();
+    const overridden = applyOverride(base, {
+      priority: 77,
+      channels: ['x'],
+      contentRules: { restrictions: ['Keep concise.'] },
+    });
+    expect(overridden.priority).toBe(77);
+    expect(overridden.channels).toEqual(['x']);
+    expect(overridden.contentRules.restrictions).toContain('Keep concise.');
+
+    // Phase priority still overrides post-type priority for that phase, while restrictions accumulate.
+    const inPhase = resolvePhase(overridden, 'tournament');
+    expect(inPhase.priority).toBe(5);
+    expect(inPhase.contentRules.restrictions).toContain('Keep concise.');
+    expect(resolvePhase(overridden, null).priority).toBe(77);
   });
 });
