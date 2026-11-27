@@ -28,6 +28,20 @@ export function errorHandler(err: unknown, req: Request, res: Response, _next: N
   } else if (err instanceof ZodError) {
     status = 400;
     body = { error: { code: 'validation_error', message: 'Invalid request', details: err.issues } };
+  } else if (
+    err instanceof SyntaxError &&
+    'status' in err &&
+    (err as { status?: unknown }).status === 400
+  ) {
+    status = 400;
+    body = { error: { code: 'bad_json', message: 'Malformed JSON body' } };
+  } else if (
+    err instanceof Error &&
+    (('status' in err && (err as { status?: unknown }).status === 413) ||
+      ('type' in err && (err as { type?: unknown }).type === 'entity.too.large'))
+  ) {
+    status = 413;
+    body = { error: { code: 'payload_too_large', message: 'Request body exceeds limit' } };
   } else {
     req.log?.error({ err }, 'unhandled error');
   }
