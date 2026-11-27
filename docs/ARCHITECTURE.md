@@ -1138,3 +1138,11 @@ Everything is **computed on read** from records that already exist, as in 1.12: 
 - **`worker_offline` is raised:** see `health.workers` for the last time each PC was seen, then the worker's own log and `docs/security/worker-pc.md`.
 
 **Not in 1.19.** The XLChess proxy routes and the dashboard screen, and sending `activeSeconds` from the review page (separate repo). A reviewer action to swap a picture. Streak targets and volumes per post type. Stored daily snapshots. Alerts to email or Discord (the log is the only output). Measured GPU power draw: electricity uses the configured wattage times the time the GPU was held. Per-stage times (the opportunity events and `smb.jobs` still give them). Cost of failed attempts that expired without the worker reporting (their time is not added).
+
+---
+
+## Automated testing & quality gates (module 1.20)
+
+Testing strategy, CI gates, offline test harness, and defect log live in [`docs/testing.md`](testing.md). Proposed V1 acceptance conditions (`AC-01`–`AC-15`) are tracked in [`docs/acceptance.md`](acceptance.md) and enforced automatically by `tests/unit/acceptance/traceability.test.ts`; manual release verification lives in [`docs/acceptance-manual.md`](acceptance-manual.md).
+
+All automated suites (`npm test`, `npm run test:integration`, `npm run test:e2e`, `npm run test:coverage`) run offline using virtual clocks, `FakeXServer`, `FakeOllamaServer`, and localhost source/image servers guarded by `installNoNetworkGuard`.
