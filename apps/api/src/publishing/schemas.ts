@@ -12,24 +12,32 @@ export const ListPublicationsQuery = z.object({
   before: z.string().datetime().optional(),
 });
 
-export const RetryPublicationBody = z.object({
-  reason: z.string().min(1).max(1000),
-});
+export const RetryPublicationBody = z
+  .object({
+    reason: z.string().min(1).max(1000),
+  })
+  .strict();
 
 export const ResolvePublicationBody = z.discriminatedUnion('outcome', [
-  z.object({
-    outcome: z.literal('published'),
-    externalId: z.string().min(1).max(256),
-    url: z.string().url().optional(),
-  }),
-  z.object({
-    outcome: z.literal('not_published'),
-    reason: z.string().min(1).max(1000),
-  }),
-  z.object({
-    outcome: z.literal('abandon'),
-    reason: z.string().min(1).max(1000),
-  }),
+  z
+    .object({
+      outcome: z.literal('published'),
+      externalId: z.string().min(1).max(256),
+      url: z.string().url().optional(),
+    })
+    .strict(),
+  z
+    .object({
+      outcome: z.literal('not_published'),
+      reason: z.string().min(1).max(1000),
+    })
+    .strict(),
+  z
+    .object({
+      outcome: z.literal('abandon'),
+      reason: z.string().min(1).max(1000),
+    })
+    .strict(),
 ]);
 
 export type ListPublicationsQuery = z.infer<typeof ListPublicationsQuery>;

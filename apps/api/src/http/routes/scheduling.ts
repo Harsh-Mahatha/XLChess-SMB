@@ -22,15 +22,19 @@ const ListSchedulesQuery = z.object({
   postTypeId: z.string().optional(),
 });
 
-const SuspendScheduleBody = z.object({
-  postTypeId: z.string().min(1),
-  until: z.string().datetime().optional(),
-  reason: z.string().trim().min(3).max(300),
-});
+const SuspendScheduleBody = z
+  .object({
+    postTypeId: z.string().min(1),
+    until: z.string().datetime().optional(),
+    reason: z.string().trim().min(3).max(300),
+  })
+  .strict();
 
-const ResumeScheduleBody = z.object({
-  postTypeId: z.string().min(1),
-});
+const ResumeScheduleBody = z
+  .object({
+    postTypeId: z.string().min(1),
+  })
+  .strict();
 
 const TriggerOutcomeEnum = z.enum([
   'created',
@@ -52,19 +56,22 @@ const ListLogQuery = z.object({
 
 const DNumber = z.string().regex(/^D\d+$/);
 
-const ManualOpportunityBody = z.object({
-  postTypeId: z.string().min(1),
-  reason: z.string().trim().min(3).max(300),
-  phase: z.string().min(1).optional(),
-  eventRefs: z.record(DNumber, z.string().min(1)).optional(),
-  gameRef: z
-    .object({
-      sourceId: z.string().min(1),
-      externalId: z.string().min(1),
-    })
-    .optional(),
-  scheduledFor: z.string().datetime().optional(),
-});
+const ManualOpportunityBody = z
+  .object({
+    postTypeId: z.string().min(1),
+    reason: z.string().trim().min(3).max(300),
+    phase: z.string().min(1).optional(),
+    eventRefs: z.record(DNumber, z.string().min(1)).optional(),
+    gameRef: z
+      .object({
+        sourceId: z.string().min(1),
+        externalId: z.string().min(1),
+      })
+      .strict()
+      .optional(),
+    scheduledFor: z.string().datetime().optional(),
+  })
+  .strict();
 
 export function schedulingRouter(deps: SchedulingRouteDeps): Router {
   const router = Router();

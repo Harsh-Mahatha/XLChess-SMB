@@ -24,20 +24,26 @@ export interface AdminRouteDeps {
   now?: () => Date;
 }
 
-export const CreatePairingCodeBody = z.object({
-  label: z.string().trim().min(1).max(100).optional(),
-});
+export const CreatePairingCodeBody = z
+  .object({
+    label: z.string().trim().min(1).max(100).optional(),
+  })
+  .strict();
 export const WorkerIdParam = z.object({ id: z.string().uuid() });
-export const RevokeWorkerBody = z.object({
-  reason: z.string().trim().min(3).max(300),
-});
-export const SetPublishModeBody = z.object({
-  mode: PublishMode,
-  reason: z.string().trim().min(10).max(500),
-  confirm: z.string().optional(),
-});
+export const RevokeWorkerBody = z
+  .object({
+    reason: z.string().trim().min(3).max(300),
+  })
+  .strict();
+export const SetPublishModeBody = z
+  .object({
+    mode: PublishMode,
+    reason: z.string().trim().min(10).max(500),
+    confirm: z.string().optional(),
+  })
+  .strict();
 export const PostTypeIdParam = z.object({ id: z.string().min(1).max(20) });
-export const PutOverridesBody = z.object({ patch: z.unknown() });
+export const PutOverridesBody = z.object({ patch: z.unknown() }).strict();
 export const ListConfigVersionsQuery = z.object({
   postTypeId: z.string().min(1).optional(),
 });
