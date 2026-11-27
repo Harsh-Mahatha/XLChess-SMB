@@ -335,11 +335,7 @@ describe('[AC-03][AC-05] AI generation failure paths and workflow recovery', () 
       now: () => clock.now(),
     });
 
-    await pgc.query(
-      "insert into smb.assets (kind, bucket, object_key, sha256, mime_type, byte_size, metadata) values ('evidence', 'smb-private', 'noop', $1, 'text/plain', 1, '{}') on conflict do nothing",
-      ['0'.repeat(64)],
-    );
-    // Avoid images_discover failure by marking images_discover as already done on a dummy job or testing generate retry directly:
+    // Mark images_discover succeeded so the workflow gate only exercises candidates_generate retries
     await enqueueJob(prisma, {
       kind: 'images_discover',
       opportunityId,
