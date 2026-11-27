@@ -303,6 +303,14 @@ export interface OtherCandidate {
   draft: CandidateDraft;
 }
 
+const MARKDOWN_RE = /\*\*[^*\n]+\*\*|__[^_\n]+__|\[[^\]\n]+\]\(https?:\/\/[^)\s]+\)|`[^`\n]+`|^#{1,6}\s+\S/m;
+const MARKDOWN_CHANNELS = new Set(['discord']);
+
+export function hasUnsupportedMarkdown(channel: string, text: string): boolean {
+  if (MARKDOWN_CHANNELS.has(channel)) return false;
+  return MARKDOWN_RE.test(text);
+}
+
 /** Checks a candidate on its own, against the other candidates, and against the channels. */
 export function validateCandidate(
   draft: CandidateDraft,
@@ -310,6 +318,12 @@ export function validateCandidate(
   others: OtherCandidate[] = [],
 ): ValidationResult {
   const { ctx, issues } = contextFor(input, draft.claimKeys);
+  if (draft.headline.trim().length === 0) {
+    issues.push(issue('empty_text', 'error', 'headline', 'headline cannot be blank'));
+  }
+  if (draft.caption.trim().length === 0) {
+    issues.push(issue('empty_text', 'error', 'caption', 'caption cannot be blank'));
+  }
   if (ctx.cited.length === 0) {
     issues.push(issue('no_citation', 'error', 'claimKeys', 'cites no usable fact'));
   } else if (
@@ -338,11 +352,21 @@ export function validateCandidate(
 
   for (const spec of input.channels) {
     const text = draft.channelTexts[spec.id];
-    if (!text) {
+    if (!text || text.trim().length === 0) {
       issues.push(
         issue('missing_channel_text', 'error', `channelTexts.${spec.id}`, `no text for ${spec.id}`),
       );
       continue;
+    }
+    if (hasUnsupportedMarkdown(spec.id, text)) {
+      issues.push(
+        issue(
+          'unsupported_markdown',
+          'error',
+          `channelTexts.${spec.id}`,
+          `${spec.id} does not render Markdown formatting`,
+        ),
+      );
     }
     const length = channelLength(spec.id, text);
     if (length > spec.maxTextLength) {
