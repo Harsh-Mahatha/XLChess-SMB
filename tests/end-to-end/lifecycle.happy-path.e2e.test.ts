@@ -12,7 +12,7 @@ afterAll(async () => {
   await h.stop();
 });
 
-describe('[AC-01][AC-02][AC-03][AC-04][AC-06][AC-07][AC-08][AC-09][AC-10] E2E Happy Path', () => {
+describe('[AC-01][AC-02][AC-03][AC-04][AC-06][AC-07][AC-08][AC-09][AC-10][AC-12] E2E Happy Path', () => {
   it('runs championship game confirmation through research, photo checks, generation, render, approval, and X publish', async () => {
     const cycleId = await h.registerAndStartMatch('wcc-happy-2026');
     await h.confirmGame(cycleId, 1, '1-0');

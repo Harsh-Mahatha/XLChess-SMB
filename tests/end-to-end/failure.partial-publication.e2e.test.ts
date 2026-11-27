@@ -13,7 +13,7 @@ afterAll(async () => {
   await h.stop();
 });
 
-describe('[AC-10] E2E Partial Multi-Channel Publication', () => {
+describe('[AC-10][AC-11] E2E Partial Multi-Channel Publication', () => {
   it('publishes X, marks Facebook failed as partially_published, then retries Facebook only without re-posting X', async () => {
     let failFacebook = true;
     h.extraPublishers.facebook = {

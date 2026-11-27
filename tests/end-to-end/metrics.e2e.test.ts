@@ -12,7 +12,7 @@ afterAll(async () => {
   await h.stop();
 });
 
-describe('[AC-12] E2E Monitoring, Cost & Quality Metrics', () => {
+describe('[AC-15] E2E Monitoring, Cost & Quality Metrics', () => {
   it('computes accurate pipeline, operations, cost, streak, and health KPIs after an E2E post lifecycle', async () => {
     const cycleId = await h.registerAndStartMatch('wcc-metrics-2026');
     await h.confirmGame(cycleId, 1, '1-0');
