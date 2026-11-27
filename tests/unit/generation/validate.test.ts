@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CandidateDraft,
   captionSimilarity,
   channelLength,
   numbersIn,
   scoresIn,
   validateCandidate,
   validateVisualPlan,
-  type CandidateDraft,
   type GenerationInput,
 } from '../../../packages/shared/src/index.js';
 import { GOOD_DRAFT, claim, makeInput } from './helpers.js';
@@ -271,5 +271,70 @@ describe('validateVisualPlan', () => {
     ]);
     expect(res.issues.map((i) => i.code)).toContain('unsupported_score');
     expect(res.passed).toBe(false);
+  });
+});
+
+describe('[AC-05] validation edge cases: limits, blank fields, emoji, URLs, and Markdown', () => {
+  it('rejects text over the X 280-char limit by exactly one character and accepts 280', () => {
+    const prefix = 'Round 3: Gukesh D won 1-0. ';
+    const pad280 = prefix + 'a'.repeat(280 - prefix.length);
+    expect(channelLength('x', pad280)).toBe(280);
+    expect(errors({ channelTexts: { x: pad280 } })).not.toContain('too_long');
+
+    const pad281 = pad280 + 'a';
+    expect(channelLength('x', pad281)).toBe(281);
+    expect(errors({ channelTexts: { x: pad281 } })).toContain('too_long');
+  });
+
+  it('handles emoji codepoints and fact-backed URLs accurately', () => {
+    const withUrl = makeInput({
+      claims: [
+        claim('game.result', {
+          result: '1-0',
+          white: 'Gukesh D',
+          black: 'Sindarov J',
+          round: '3',
+          url: 'https://lichess.org/broadcast/wcc/round-3',
+        }),
+      ],
+    });
+    const text = '♟️ Round 3: Gukesh D won 1-0 https://lichess.org/broadcast/wcc/round-3';
+    expect(errors(withText(text), withUrl)).toEqual([]);
+  });
+
+  it('rejects empty headline and whitespace-only caption in schema and validator', () => {
+    expect(CandidateDraft.safeParse({ ...GOOD_DRAFT, headline: '' }).success).toBe(false);
+    expect(CandidateDraft.safeParse({ ...GOOD_DRAFT, caption: '   \n\t  ' }).success).toBe(false);
+    expect(errors({ headline: '   ', caption: '   ' })).toEqual(
+      expect.arrayContaining(['empty_text']),
+    );
+  });
+
+  it('rejects raw Markdown on channels that do not render it (X) while allowing it on Discord', () => {
+    const mdText = 'Round 3: **Gukesh D** won 1-0.';
+    expect(errors({ channelTexts: { x: mdText } })).toContain('unsupported_markdown');
+
+    const discordInput: GenerationInput = {
+      ...input,
+      channels: [
+        { id: 'discord', maxTextLength: 2000, altTextRequired: false, mediaRequired: false },
+      ],
+    };
+    expect(
+      validateCandidate(
+        {
+          ...GOOD_DRAFT,
+          channelTexts: { discord: mdText },
+        },
+        discordInput,
+      ).passed,
+    ).toBe(true);
+  });
+
+  it('rejects a candidate citing an unverified claim', () => {
+    const unverifiedInput = makeInput({
+      claims: [claim('game.result', { result: '1-0', round: '3' }, 'unverified')],
+    });
+    expect(errors({}, unverifiedInput)).toContain('unknown_claim');
   });
 });

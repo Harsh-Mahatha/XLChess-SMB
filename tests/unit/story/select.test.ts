@@ -328,4 +328,28 @@ describe('rankStories: a reviewer turned the angle down (module 1.12)', () => {
     expect(res.outcome).toBe('no_worthwhile_post');
     expect(res.reason).toContain('reviewer_rejected');
   });
+
+  it('rejects near-duplicate angle at exact similarity threshold and allows just below', () => {
+    const first = input();
+    const entry = historyOf(first, 'game_result');
+    // 2 of 4 features shared -> similarity = 2/6 = 0.333... (or 2/4? Wait: Jaccard of 4 and 4 with 2 shared is 2/6 = 0.333)
+    const near: HistoryEntry = {
+      ...entry,
+      fingerprint: 'e'.repeat(64),
+      features: [...entry.features.slice(0, 2), 'extra:1', 'extra:2'],
+    };
+    const sim = similarity(
+      rankStories(first).ranking.find((r) => r.angleId === 'game_result')!.features,
+      near.features,
+    );
+    const atThreshold = rankStories(
+      input({ history: [near], deduplication: { similarityThreshold: sim } }),
+    );
+    expect(rejection(atThreshold, 'game_result')).toEqual(['repetitive']);
+
+    const aboveThreshold = rankStories(
+      input({ history: [near], deduplication: { similarityThreshold: sim + 0.01 } }),
+    );
+    expect(rejection(aboveThreshold, 'game_result')).toEqual([]);
+  });
 });
