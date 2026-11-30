@@ -29,7 +29,7 @@ afterAll(async () => {
 describe('source registry sync', () => {
   it('writes the registry into smb.data_sources, then does nothing on a second run', async () => {
     const first = await syncSources(prisma, registry);
-    expect(first.length).toBe(9);
+    expect(first.length).toBe(11);
     const [lichess] = await rows<{
       name: string;
       base_url: string;

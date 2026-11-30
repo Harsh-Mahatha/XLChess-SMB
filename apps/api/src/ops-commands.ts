@@ -36,4 +36,6 @@ export const OPS_COMMANDS: Readonly<Record<string, OpsCommand>> = {
   'workflow:run': { module: './workflow/cli.js', args: ['run'] },
   'workflow:status': { module: './workflow/cli.js', args: ['status'] },
   'workflow:retry': { module: './workflow/cli.js', args: ['retry'] },
+  'entries:add': { module: './operator/cli.js', args: ['add'] },
+  'entries:list': { module: './operator/cli.js', args: ['list'] },
 };

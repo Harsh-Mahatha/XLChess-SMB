@@ -10,10 +10,7 @@ import request from 'supertest';
 import { StubProvider, type AiProvider, type ChannelsRegistry } from '@smb/shared';
 import { createApp } from '../../apps/api/src/app.js';
 import { createTokenVerifier, type TokenVerifier } from '../../apps/api/src/auth/index.js';
-import {
-  championshipDetector,
-  championshipResolver,
-} from '../../apps/api/src/championship/index.js';
+import { championshipDetector } from '../../apps/api/src/championship/index.js';
 import { buildConfigSet, loadConfigSet, readConfigDir } from '../../apps/api/src/config/loader.js';
 import { syncConfigs } from '../../apps/api/src/config/sync.js';
 import { syncSources } from '../../apps/api/src/config/sources-sync.js';
@@ -30,7 +27,7 @@ import {
   type ChannelPublisher,
   type PublishDeps,
 } from '../../apps/api/src/publishing/index.js';
-import { ContextResolvers, runSchedulerTick } from '../../apps/api/src/scheduling/index.js';
+import { buildResolvers, runSchedulerTick } from '../../apps/api/src/scheduling/index.js';
 import { PrismaSourceRecordStore, createSourceGateway } from '../../apps/api/src/sources/index.js';
 import { InMemoryObjectStore } from '../../apps/api/src/storage/index.js';
 import {
@@ -50,7 +47,21 @@ export const E2E_SECRETS = {
   xAccessTokenSecret: 'E2E_X_ACCESS_SECRET_VAL',
 };
 
+/** An upcoming Lichess broadcast the fake server lists (module 1.22). */
+export interface FakeBroadcast {
+  id: string;
+  name: string;
+  startsAt: number;
+  location?: string;
+  tier: number;
+}
+
 export interface FakeLichessState {
+  /** Upcoming broadcasts, listed at /api/broadcast. */
+  broadcasts: FakeBroadcast[];
+  /** Real puzzle responses by theme. Each request takes the next one, wrapping round. */
+  puzzles: Record<string, unknown[]>;
+  puzzleRequests: string[];
   statusOverride?: number;
   retryAfterSeconds?: number;
   tourId: string;
@@ -130,6 +141,9 @@ export async function createE2eHarness(
   const jpegB = new Uint8Array(await sharp(refB).jpeg({ quality: 92 }).toBuffer());
 
   const lichessState: FakeLichessState = {
+    broadcasts: [],
+    puzzles: {},
+    puzzleRequests: [],
     tourId: 'XtrsoyoQ',
     roundId: 'R1e2e001',
     white: 'Gukesh D',
@@ -146,6 +160,67 @@ export async function createE2eHarness(
       }
       res.writeHead(lichessState.statusOverride, { 'content-type': 'application/json' });
       res.end(JSON.stringify({ error: `HTTP ${lichessState.statusOverride}` }));
+      return;
+    }
+    const fakeBroadcast = (b: FakeBroadcast) => ({
+      tour: {
+        id: b.id,
+        name: b.name,
+        slug: b.id,
+        url: `https://lichess.org/broadcast/${b.id}/${b.id}`,
+        tier: b.tier,
+        dates: [b.startsAt, b.startsAt + 9 * 86_400_000],
+        info: { format: '10-player round-robin', tc: '90 min + 30 sec', location: b.location },
+      },
+      rounds: [
+        {
+          id: `${b.id}r1`,
+          name: 'Round 1',
+          slug: 'round-1',
+          startsAt: b.startsAt,
+          url: `https://lichess.org/broadcast/${b.id}/round-1/${b.id}r1`,
+        },
+      ],
+    });
+    if (reqUrl.pathname === '/api/broadcast') {
+      res.writeHead(200, { 'content-type': 'application/x-ndjson' });
+      res.end(lichessState.broadcasts.map((b) => JSON.stringify(fakeBroadcast(b))).join('\n'));
+      return;
+    }
+    const listed = lichessState.broadcasts.find(
+      (b) => reqUrl.pathname === `/api/broadcast/${b.id}` || reqUrl.pathname === `/api/broadcast/${b.id}.pgn`,
+    );
+    if (listed) {
+      if (reqUrl.pathname.endsWith('.pgn')) {
+        res.writeHead(200, { 'content-type': 'application/x-chess-pgn' });
+        res.end('');
+      } else {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify(fakeBroadcast(listed)));
+      }
+      return;
+    }
+    if (reqUrl.pathname === '/api/puzzle/next') {
+      const angle = reqUrl.searchParams.get('angle') ?? '';
+      lichessState.puzzleRequests.push(angle);
+      const list = lichessState.puzzles[angle] ?? [];
+      if (list.length === 0) {
+        res.writeHead(404, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ error: 'no puzzle' }));
+        return;
+      }
+      const next = list.shift()!;
+      list.push(next);
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify(next));
+      return;
+    }
+    if (reqUrl.pathname.startsWith('/api/puzzle/')) {
+      const id = reqUrl.pathname.slice('/api/puzzle/'.length);
+      const all = Object.values(lichessState.puzzles).flat() as { puzzle: { id: string } }[];
+      const found = all.find((p) => p.puzzle.id === id);
+      res.writeHead(found ? 200 : 404, { 'content-type': 'application/json' });
+      res.end(JSON.stringify(found ?? { error: 'not found' }));
       return;
     }
     const baseMs = clock.now().getTime();
@@ -381,8 +456,7 @@ export async function createE2eHarness(
     leaseSeconds: { server: 60, gpu: 30 },
   };
 
-  const resolvers = new ContextResolvers();
-  resolvers.register('1.1', championshipResolver(prisma));
+  const resolvers = buildResolvers({ db: prisma, gateway });
   const detectors = new DetectorRegistry();
   detectors.register(
     championshipDetector({

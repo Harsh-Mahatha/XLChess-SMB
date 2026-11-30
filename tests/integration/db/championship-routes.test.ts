@@ -17,6 +17,8 @@ import {
   createSourceGateway,
   officialRecordAdapter,
   type ChessDataSource,
+  lichessPuzzlesAdapter,
+  operatorEntriesAdapter,
 } from '../../../apps/api/src/sources/index.js';
 import { freshDb } from './harness.js';
 
@@ -85,7 +87,12 @@ beforeAll(async () => {
 
   const resolvers = new ContextResolvers();
   const gateway = createSourceGateway(set.sources, new PrismaSourceRecordStore(prisma), {
-    adapters: [officialRecordAdapter(() => prisma), fakeD3],
+    adapters: [
+      officialRecordAdapter(() => prisma),
+      fakeD3,
+      lichessPuzzlesAdapter,
+      operatorEntriesAdapter(() => prisma),
+    ],
   });
 
   app = createApp({

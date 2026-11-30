@@ -34,6 +34,16 @@ export const defaultResolver: ContextResolver = {
   },
 };
 
+const unresolvedResolver = (kind: string): ContextResolver => ({
+  async resolve() {
+    return {
+      kind: 'hold',
+      code: 'no_resolver',
+      reason: `no resolver is registered for subject kind "${kind}"`,
+    };
+  },
+});
+
 export class ContextResolvers {
   private readonly map = new Map<string, ContextResolver>();
   private readonly kinds = new Map<string, ContextResolver>();
@@ -52,6 +62,8 @@ export class ContextResolvers {
     const byId = this.map.get(postTypeId);
     if (byId) return byId;
     const kind = config?.subject?.kind;
-    return (kind ? this.kinds.get(kind) : undefined) ?? defaultResolver;
+    if (!kind) return defaultResolver;
+    // A post type that names a subject kind must never fall back to the empty default subject.
+    return this.kinds.get(kind) ?? unresolvedResolver(kind);
   }
 }

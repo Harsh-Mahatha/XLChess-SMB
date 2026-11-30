@@ -11,6 +11,7 @@ import { healthRouter } from './http/routes/health.js';
 import { reviewRouter, type ReviewRouteDeps } from './http/routes/review.js';
 import { publicationsRouter } from './http/routes/publications.js';
 import { schedulingRouter, type SchedulingRouteDeps } from './http/routes/scheduling.js';
+import { operatorEntriesRouter } from './http/routes/operator-entries.js';
 import { championshipsRouter, type ChampionshipRouteDeps } from './http/routes/championships.js';
 import { eventsRouter, type EventsRouteDeps } from './http/routes/events.js';
 import { workerRouter, type WorkerRouteDeps } from './http/routes/worker.js';
@@ -83,6 +84,7 @@ export function createApp({
   }
   if (scheduling) {
     app.use(schedulingRouter(scheduling));
+    app.use(operatorEntriesRouter({ verifier: scheduling.verifier, db: scheduling.db }));
   }
   if (championships) {
     app.use(championshipsRouter(championships));

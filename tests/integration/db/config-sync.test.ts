@@ -1,4 +1,4 @@
-import { cpSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PrismaClient } from '@prisma/client';
@@ -22,7 +22,9 @@ let real: ConfigSet;
 beforeAll(async () => {
   pgc = await freshDb(); // includes a seed config v1 for 1.1 and an opportunity that uses it
   prisma = new PrismaClient({ datasourceUrl: `${inject('dbUrl')}?schema=smb` });
-  real = loadConfigSet();
+  // This file tests syncing one post type; the other configured post types are covered elsewhere.
+  const all = loadConfigSet();
+  real = { ...all, configs: all.configs.filter((c) => c.config.id === '1.1') };
 });
 afterAll(async () => {
   await prisma.$disconnect();
@@ -83,6 +85,10 @@ describe('config sync', () => {
   it('adds a new post type by configuration only (no code change)', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'smb-config-'));
     cpSync(DEFAULT_CONFIG_DIR, dir, { recursive: true });
+    // Only the World Championship is synced in this file; leave out the other configured post types.
+    for (const f of readdirSync(join(dir, 'post-types'))) {
+      if (!f.startsWith('1.1-')) rmSync(join(dir, 'post-types', f));
+    }
     writeFileSync(
       join(dir, 'post-types', '11.1-on-this-day.json'),
       readFileSync(join(import.meta.dirname, '../../fixtures/config/11.1-on-this-day.json')),

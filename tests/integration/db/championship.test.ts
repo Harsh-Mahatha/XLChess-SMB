@@ -37,6 +37,8 @@ import {
   officialRecordAdapter,
   type ChessDataSource,
   type RawItem,
+  lichessPuzzlesAdapter,
+  operatorEntriesAdapter,
 } from '../../../apps/api/src/sources/index.js';
 import { freshDb, rows } from './harness.js';
 
@@ -185,7 +187,12 @@ function makeGateway(
 ) {
   const reg = makeRegistry(opts);
   const gw = createSourceGateway(reg, new PrismaSourceRecordStore(prisma), {
-    adapters: [officialRecordAdapter(() => prisma), ...adapters],
+    adapters: [
+      officialRecordAdapter(() => prisma),
+      ...adapters,
+      lichessPuzzlesAdapter,
+      operatorEntriesAdapter(() => prisma),
+    ],
     now: opts.now,
     sleep: async () => undefined,
   });

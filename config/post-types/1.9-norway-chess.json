@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "enabled": true,
+  "channels": ["x"],
+  "phases": [],
+  "approvalRequired": true,
+  "retryPolicy": {
+    "maxAttempts": 3,
+    "backoffSeconds": 60,
+    "backoffMultiplier": 2,
+    "staleAfterMinutes": 1440
+  },
+  "id": "1.9",
+  "name": "Norway Chess",
+  "sources": ["D3"],
+  "imageSources": ["I1"],
+  "schedule": [
+    {
+      "kind": "weekly",
+      "day": "tue",
+      "time": "11:00"
+    }
+  ],
+  "timezone": "UTC",
+  "subject": {
+    "kind": "broadcast",
+    "nameIncludes": ["Norway Chess"],
+    "minTier": 3,
+    "leadDays": 45
+  },
+  "contentRules": {
+    "requiredFacts": ["event.name", "event.dates", "event.venue"],
+    "tone": "Informative and anticipatory, for chess fans. No hype beyond what the facts support.",
+    "structure": ["headline", "what the event is", "when and where", "call to action"],
+    "restrictions": [
+      "Every date, place and name must come from the research package.",
+      "Do not predict results or name favourites.",
+      "Do not mention prize money, broadcasts or players unless a fact states it.",
+      "No derogatory language about players, federations or fans."
+    ],
+    "candidateCount": 3
+  },
+  "imageRules": {
+    "need": "preferred",
+    "preferOriginalPhoto": true,
+    "template": "upcoming-tournament",
+    "composition": [
+      "Use a licensed photograph of the venue or event where one can be licensed.",
+      "Fall back to the template without a photograph."
+    ]
+  },
+  "priority": 30,
+  "deduplication": {
+    "keyTemplate": "{postType}:{eventId}",
+    "windowDays": 90,
+    "similarityThreshold": 0.85
+  },
+  "storySelection": {
+    "angles": ["event_intro"]
+  }
+}
