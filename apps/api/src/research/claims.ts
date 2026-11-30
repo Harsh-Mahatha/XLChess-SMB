@@ -6,11 +6,13 @@ import {
   type ChessGame,
   type ChessNews,
   type ChessPlayer,
+  type ChessPuzzle,
   type ClaimDraft,
   type ClaimVerification,
   type ConflictNote,
   type FactKey,
   type MissingFact,
+  type OperatorEntry,
   type PackageIssue,
   type ResearchSubject,
   type SourceFailure,
@@ -19,6 +21,7 @@ import {
 } from '@smb/shared';
 import { assessGames, leader, standings, tally, type AssessedGame, type Tally } from './games.js';
 import { PlayerDirectory } from './identity.js';
+import { checkPuzzle } from './puzzle.js';
 import { assess, type Assessment, type Observation } from './verify.js';
 
 export interface ClaimInput {
@@ -28,6 +31,8 @@ export interface ClaimInput {
   games: Sourced<ChessGame>[];
   players?: Sourced<ChessPlayer>[];
   news?: Sourced<ChessNews>[];
+  puzzles?: Sourced<ChessPuzzle>[];
+  entries?: Sourced<OperatorEntry>[];
   failures: SourceFailure[];
   reliabilityOf: (sourceId: string) => SourceReliability;
 }
@@ -49,6 +54,8 @@ export function buildClaims(input: ClaimInput): ClaimOutput {
   const { events, games, failures, reliabilityOf } = input;
   const players = input.players ?? [];
   const news = input.news ?? [];
+  const puzzles = input.puzzles ?? [];
+  const entries = input.entries ?? [];
   const issues: PackageIssue[] = [];
   const conflicts: ConflictNote[] = [];
   const directory = new PlayerDirectory([
@@ -162,7 +169,80 @@ export function buildClaims(input: ClaimInput): ClaimOutput {
     return Object.assign(a, { total });
   };
 
+  /** The puzzle the post is about, replayed once; a failed puzzle is reported as an issue and gives no claims. */
+  let puzzleChecked: ReturnType<typeof checkPuzzle> | undefined;
+  const subjectPuzzle = () => {
+    const rec = puzzles[0];
+    if (!rec) return undefined;
+    puzzleChecked ??= checkPuzzle(rec.data);
+    if (!puzzleChecked.ok && !issues.some((i) => i.code === 'puzzle_invalid')) {
+      issues.push({ code: 'puzzle_invalid', url: rec.data.url, detail: puzzleChecked.detail });
+    }
+    return puzzleChecked.ok ? { rec, check: puzzleChecked } : undefined;
+  };
+  const fromPuzzle = (
+    fact: FactKey,
+    value: (p: NonNullable<ReturnType<typeof subjectPuzzle>>) => unknown,
+    extra: Partial<ClaimDraft> = {},
+  ): Built => {
+    if (puzzles.length === 0) return noData(fact, 'no puzzle was retrieved');
+    const p = subjectPuzzle();
+    if (!p) return noData(fact, 'the puzzle failed its checks and was left out');
+    const v = value(p);
+    if (v === null) {
+      return {
+        missing: { fact, reason: 'not_applicable_yet', detail: 'the puzzle has no forced mate' },
+      };
+    }
+    return claim(
+      fact,
+      assess([obs(p.rec, v)], (x) => JSON.stringify(x)),
+      v,
+      extra,
+    );
+  };
+  const fromEntry = (fact: FactKey, value: (e: OperatorEntry) => string | undefined): Built => {
+    const rec = entries[0];
+    if (!rec) return noData(fact, 'no entry was retrieved');
+    const v = value(rec.data);
+    if (v === undefined) return noData(fact, 'the entry does not have it');
+    return claim(fact, assess([obs(rec, v)], text), v);
+  };
+
   const builders: Record<FactKey, () => Built> = {
+    'puzzle.position': () =>
+      fromPuzzle('puzzle.position', (p) => ({
+        puzzleId: p.rec.data.externalId,
+        fen: p.check.fen,
+        sideToMove: p.check.sideToMove,
+        url: p.rec.data.url,
+      })),
+    'puzzle.solution': () =>
+      fromPuzzle(
+        'puzzle.solution',
+        (p) => ({
+          uci: p.rec.data.solution,
+          san: p.check.san,
+          solverMoves: Math.ceil(p.rec.data.solution.length / 2),
+        }),
+        {
+          computation:
+            'every move replayed with chess.js from the starting position; each move was legal',
+        },
+      ),
+    'puzzle.mate_in': () =>
+      fromPuzzle('puzzle.mate_in', (p) => p.check.mateIn, {
+        computation:
+          'the solution ends in checkmate; the count is the number of moves the solving side plays',
+      }),
+    'puzzle.themes': () => fromPuzzle('puzzle.themes', (p) => p.rec.data.themes),
+    'puzzle.rating': () => fromPuzzle('puzzle.rating', (p) => p.rec.data.rating),
+    'entry.title': () => fromEntry('entry.title', (e) => e.title),
+    'entry.summary': () => fromEntry('entry.summary', (e) => e.summary),
+    'entry.version': () => fromEntry('entry.version', (e) => e.version),
+    'entry.date': () => fromEntry('entry.date', (e) => e.releasedAt),
+    'entry.url': () => fromEntry('entry.url', (e) => e.url),
+
     'event.name': () => fromEvents('event.name', (e) => e.name, text),
     'event.dates': () =>
       fromEvents(

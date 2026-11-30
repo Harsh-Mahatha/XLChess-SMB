@@ -3,6 +3,8 @@ import type {
   ChessGame,
   ChessNews,
   ChessPlayer,
+  ChessPuzzle,
+  OperatorEntry,
   PackageSummary,
   ResearchSubject,
   SourceFailure,
@@ -21,6 +23,8 @@ export interface Gathered {
   retrievedAt: string[];
   players: Sourced<ChessPlayer>[];
   news: Sourced<ChessNews>[];
+  puzzles: Sourced<ChessPuzzle>[];
+  entries: Sourced<OperatorEntry>[];
 }
 
 /**
@@ -43,6 +47,8 @@ export async function gather(
     retrievedAt: [],
     players: [],
     news: [],
+    puzzles: [],
+    entries: [],
   };
 
   async function call<T>(
@@ -69,9 +75,28 @@ export async function gather(
       out.skipped.push({ sourceId, reason: 'not approved for automated retrieval' });
       continue;
     }
+    let handled = false;
+    if (caps.includes('puzzles') && subject.puzzleRef?.sourceId === sourceId) {
+      handled = true;
+      const externalId = subject.puzzleRef.externalId;
+      out.puzzles.push(
+        ...(await call(sourceId, 'puzzles', () =>
+          gateway.fetch(sourceId, 'puzzles', { externalId }),
+        )),
+      );
+    }
+    if (caps.includes('entries') && subject.entryRef?.sourceId === sourceId) {
+      handled = true;
+      const externalId = subject.entryRef.externalId;
+      out.entries.push(
+        ...(await call(sourceId, 'entries', () =>
+          gateway.fetch(sourceId, 'entries', { externalId }),
+        )),
+      );
+    }
     const ref = subject.eventRefs[sourceId];
     if (!ref) {
-      out.skipped.push({ sourceId, reason: 'no event reference for this source' });
+      if (!handled) out.skipped.push({ sourceId, reason: 'no event reference for this source' });
       continue;
     }
     if (caps.includes('events')) {

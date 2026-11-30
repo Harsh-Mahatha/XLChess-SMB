@@ -115,6 +115,8 @@ export function gathered(p: Partial<Gathered> & Pick<Gathered, 'events' | 'games
     retrievedAt: [NOW],
     players: [],
     news: [],
+    puzzles: [],
+    entries: [],
     ...p,
   };
 }

@@ -42,6 +42,12 @@ export function longDate(iso: unknown): string {
  * One plain sentence per claim, written by code from the claim value. The model is told to prefer
  * these to the raw value, so figures reach the text exactly as the research package has them.
  */
+/**
+ * Facts the model must never see. The validator still has them (to catch a text that gives the answer away),
+ * and the reviewer sees them in the claims list, but they are left out of every prompt.
+ */
+export const HIDDEN_FROM_MODEL: ReadonlySet<string> = new Set(['puzzle.solution']);
+
 export function statementFor(key: string, value: unknown): string {
   const v = rec(value);
   switch (key) {
@@ -91,6 +97,26 @@ export function statementFor(key: string, value: unknown): string {
         ? `${str(v.winner)} won the event. Final standings: ${standings}`
         : `The event finished level. Standings: ${standings}`;
     }
+    case 'puzzle.position':
+      return `Puzzle: ${str(v.sideToMove)} to move`;
+    case 'puzzle.solution':
+      return `Solution (never reveal it in any text): ${(Array.isArray(v.san) ? v.san : []).map(str).join(' ')}`;
+    case 'puzzle.mate_in':
+      return `The side to move has a forced checkmate in ${str(value)}`;
+    case 'puzzle.themes':
+      return `Themes: ${Array.isArray(value) ? value.map(str).join(', ') : ''}`;
+    case 'puzzle.rating':
+      return `Puzzle difficulty rating: ${str(value)}`;
+    case 'entry.title':
+      return str(value);
+    case 'entry.summary':
+      return str(value);
+    case 'entry.version':
+      return `Version: ${str(value)}`;
+    case 'entry.date':
+      return `Released on ${longDate(value)}`;
+    case 'entry.url':
+      return `More information: ${str(value)}`;
     default:
       return `${key}: ${JSON.stringify(value)}`.slice(0, 300);
   }

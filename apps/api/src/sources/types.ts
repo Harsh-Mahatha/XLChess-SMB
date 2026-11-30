@@ -29,6 +29,8 @@ export interface ChessDataSource {
   fetchPlayers?: Fetcher<'players'>;
   fetchGames?: Fetcher<'games'>;
   fetchNews?: Fetcher<'news'>;
+  fetchPuzzles?: Fetcher<'puzzles'>;
+  fetchEntries?: Fetcher<'entries'>;
 }
 
 export const METHOD_FOR = {
@@ -36,6 +38,8 @@ export const METHOD_FOR = {
   players: 'fetchPlayers',
   games: 'fetchGames',
   news: 'fetchNews',
+  puzzles: 'fetchPuzzles',
+  entries: 'fetchEntries',
 } as const satisfies Record<SourceCapability, keyof ChessDataSource>;
 
 /** What the gateway gives an adapter: a rate-limited HTTP client and the source's limits. */

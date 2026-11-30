@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "enabled": true,
+  "channels": ["x"],
+  "phases": [],
+  "approvalRequired": true,
+  "retryPolicy": {
+    "maxAttempts": 3,
+    "backoffSeconds": 60,
+    "backoffMultiplier": 2,
+    "staleAfterMinutes": 1440
+  },
+  "id": "18.1",
+  "name": "XLChess Features & Releases",
+  "sources": ["D7"],
+  "imageSources": [],
+  "schedule": [
+    {
+      "kind": "interval",
+      "everyMinutes": 360
+    }
+  ],
+  "timezone": "UTC",
+  "subject": {
+    "kind": "operator_entry",
+    "stream": "xlchess_updates"
+  },
+  "contentRules": {
+    "requiredFacts": ["entry.title", "entry.summary", "entry.date", "entry.url"],
+    "tone": "Clear and upbeat, as the XLChess team speaking to its community.",
+    "structure": ["headline", "what changed", "where to find it"],
+    "restrictions": [
+      "Describe only what the entry states. Do not add features, dates, numbers or promises.",
+      "Do not compare XLChess with other platforms."
+    ],
+    "candidateCount": 3
+  },
+  "imageRules": {
+    "need": "none",
+    "preferOriginalPhoto": false,
+    "template": "xlchess-update",
+    "composition": ["Use the XLChess update template with no photograph."]
+  },
+  "priority": 40,
+  "deduplication": {
+    "keyTemplate": "{postType}:{eventId}",
+    "windowDays": 3650,
+    "similarityThreshold": 0.9
+  }
+}

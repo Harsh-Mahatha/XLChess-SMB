@@ -6,8 +6,8 @@ import { eventsLoopSettings, loadEnv, xCredentialsFromEnv } from './env.js';
 import { createLogger } from './logger.js';
 import { SupabaseObjectStore } from './storage/index.js';
 import { XClient, XPublisher, effectivePublishMode, type PublishDeps } from './publishing/index.js';
-import { ContextResolvers, runSchedulerTick, startLoop } from './scheduling/index.js';
-import { championshipDetector, championshipResolver } from './championship/index.js';
+import { buildResolvers, runSchedulerTick, startLoop } from './scheduling/index.js';
+import { championshipDetector } from './championship/index.js';
 import { DetectorRegistry, runEventPoll } from './events/index.js';
 import { PrismaSourceRecordStore, createSourceGateway } from './sources/index.js';
 import {
@@ -188,8 +188,7 @@ if (env.DATABASE_URL && env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY) {
     );
   }
 
-  const resolvers = new ContextResolvers();
-  resolvers.register('1.1', championshipResolver(db));
+  const resolvers = buildResolvers({ db, gateway: sourceGateway });
 
   if (env.SMB_SCHEDULER_ENABLED) {
     schedulerLoop = startLoop({

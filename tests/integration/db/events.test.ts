@@ -46,6 +46,8 @@ import {
   officialRecordAdapter,
   type ChessDataSource,
   type RawItem,
+  lichessPuzzlesAdapter,
+  operatorEntriesAdapter,
 } from '../../../apps/api/src/sources/index.js';
 import { freshDb, rows } from './harness.js';
 
@@ -180,7 +182,12 @@ function detectorsFor(feeds: { D3: Feed; D4?: Feed }, stabilitySeconds = 120) {
     ...(feeds.D4 ? [fakeAdapter('D4', feeds.D4)] : []),
   ];
   const gateway = createSourceGateway(registry, new PrismaSourceRecordStore(prisma), {
-    adapters: [officialRecordAdapter(() => prisma), ...adapters],
+    adapters: [
+      officialRecordAdapter(() => prisma),
+      ...adapters,
+      lichessPuzzlesAdapter,
+      operatorEntriesAdapter(() => prisma),
+    ],
     sleep: async () => undefined,
   });
   const resolvers = new ContextResolvers();

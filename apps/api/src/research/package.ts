@@ -37,6 +37,8 @@ export function researchFromGathered(g: Gathered, input: ResearchInput): Assembl
     games: g.games,
     players: g.players,
     news: g.news,
+    puzzles: g.puzzles,
+    entries: g.entries,
     failures: g.failures,
     reliabilityOf: input.reliabilityOf,
   });

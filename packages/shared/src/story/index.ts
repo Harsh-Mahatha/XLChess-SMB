@@ -259,6 +259,48 @@ export const ANGLE_CATALOGUE: readonly AngleDefinition[] = [
     ],
   },
 
+  // --- puzzles (module 1.22) --------------------------------------------------------------
+  {
+    id: 'puzzle_challenge',
+    description:
+      'A puzzle for the reader to solve: the position, who is to move and the theme, never the answer',
+    requiredFacts: ['puzzle.position', 'puzzle.solution'],
+    phases: [BASE_PHASE],
+    evergreen: true,
+    baseSignificance: 0.6,
+    features: (ctx) => {
+      const pos = rec(ctx.claim('puzzle.position')?.value);
+      const themes = ctx.claim('puzzle.themes')?.value;
+      const first = Array.isArray(themes) ? String(themes[0] ?? '') : '';
+      return [`puzzle:${norm(pos.puzzleId)}`, ...(first ? [`theme:${norm(first)}`] : [])];
+    },
+  },
+  {
+    id: 'mate_challenge',
+    description: 'A "mate in N" puzzle: find the forced checkmate, without giving the moves away',
+    requiredFacts: ['puzzle.position', 'puzzle.solution', 'puzzle.mate_in'],
+    phases: [BASE_PHASE],
+    evergreen: true,
+    baseSignificance: 0.65,
+    significanceBoost: (ctx) => (Number(ctx.claim('puzzle.mate_in')?.value) <= 2 ? 0.05 : 0),
+    features: (ctx) => {
+      const pos = rec(ctx.claim('puzzle.position')?.value);
+      return [`puzzle:${norm(pos.puzzleId)}`, `mate:${norm(ctx.claim('puzzle.mate_in')?.value)}`];
+    },
+  },
+  // --- operator-attested updates (module 1.22) --------------------------------------------
+  {
+    id: 'release_note',
+    description: 'An official update, told exactly as the administrator entered it',
+    requiredFacts: ['entry.title', 'entry.summary', 'entry.date'],
+    phases: [BASE_PHASE],
+    evergreen: true,
+    baseSignificance: 0.6,
+    features: (ctx) => [
+      `entry:${norm(ctx.claim('entry.title')?.value)}`,
+      `date:${day(ctx.claim('entry.date')?.value)}`,
+    ],
+  },
   // --- listed so reviewers can see why it is never chosen ------------------------------------
   {
     id: 'rating_movement',

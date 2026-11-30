@@ -10,6 +10,8 @@ import type {
   KeyPoints,
   VisualPlan,
 } from '../generation/schemas.js';
+import { HIDDEN_FROM_MODEL } from '../generation/brief.js';
+import type { GenerationInput } from '../generation/schemas.js';
 import {
   AiError,
   type AiProvider,
@@ -50,10 +52,14 @@ function fit(text: string, max: number): string {
   return `${out}…`;
 }
 
+/** What a real model is shown: the facts minus the ones that are kept from it (for example a puzzle's solution). */
+const visibleFacts = (input: GenerationInput) =>
+  input.facts.filter((f) => !HIDDEN_FROM_MODEL.has(f.key));
+
 function interpret(task: AiTask<unknown>): KeyPoints {
   const { input } = task.input as InterpretInput;
   return {
-    points: input.facts
+    points: visibleFacts(input)
       .slice(0, 4)
       .map((f) => ({ text: stripDot(f.statement), claimKeys: [f.key] })),
     avoid: [],
@@ -70,8 +76,9 @@ const WRAPPERS = {
 
 function candidate(task: AiTask<unknown>): CandidateDraft {
   const { input, slot } = task.input as CandidateInput;
-  const preferred = input.facts.filter((f) => input.angle.requiredFacts.includes(f.key));
-  const pool = preferred.length > 0 ? preferred : input.facts;
+  const facts = visibleFacts(input);
+  const preferred = facts.filter((f) => input.angle.requiredFacts.includes(f.key));
+  const pool = preferred.length > 0 ? preferred : facts;
   // Different slots lean on different facts so the three posts differ in substance, not only wording.
   const used =
     slot === 'A' ? pool.slice(0, 2) : slot === 'B' ? pool.slice(-2).reverse() : pool.slice(0, 1);

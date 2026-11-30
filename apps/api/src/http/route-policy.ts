@@ -46,6 +46,8 @@ export const ROUTE_POLICY: readonly RoutePolicyEntry[] = [
   { method: 'GET', path: '/v1/schedules', access: 'admin' },
   { method: 'POST', path: '/v1/schedules/suspend', access: 'admin' },
   { method: 'POST', path: '/v1/schedules/resume', access: 'admin' },
+  { method: 'GET', path: '/v1/admin/operator-entries', access: 'admin' },
+  { method: 'POST', path: '/v1/admin/operator-entries', access: 'admin' },
   { method: 'GET', path: '/v1/scheduler/log', access: 'admin' },
   { method: 'POST', path: '/v1/opportunities/manual', access: 'admin' },
 

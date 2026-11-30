@@ -41,7 +41,8 @@ export type RefusalCode =
   | 'no_active_config'
   | 'post_type_disabled'
   | 'trigger_not_configured'
-  | 'unknown_phase';
+  | 'unknown_phase'
+  | 'no_subject';
 
 export type OpenResult =
   | { status: 'created'; opportunityId: string; dedupeKey: string }

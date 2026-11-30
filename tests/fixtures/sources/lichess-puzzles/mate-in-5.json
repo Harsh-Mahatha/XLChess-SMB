@@ -1,0 +1,37 @@
+{
+  "game": {
+    "id": "rJZiSKn2",
+    "perf": {
+      "key": "blitz",
+      "name": "Blitz"
+    },
+    "rated": true
+  },
+  "puzzle": {
+    "id": "WKgLD",
+    "rating": 2052,
+    "plays": 26861,
+    "solution": [
+      "e6f6",
+      "f2g1",
+      "d4e3",
+      "e2e3",
+      "d8d1",
+      "e3e1",
+      "d1e1",
+      "g1h2",
+      "f6h6"
+    ],
+    "themes": [
+      "clearance",
+      "mateIn5",
+      "endgame",
+      "sacrifice",
+      "deflection",
+      "veryLong"
+    ],
+    "fen": "3rk3/1Q6/p1p1r3/P1P5/3qP3/4R1P1/4RKP1/8 b - - 0 1",
+    "lastMove": "f3e4",
+    "initialPly": 78
+  }
+}

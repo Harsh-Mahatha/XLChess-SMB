@@ -36,7 +36,9 @@
     "workflow:tick": "tsx --env-file-if-exists=../../.env src/workflow/cli.ts tick",
     "workflow:run": "tsx --env-file-if-exists=../../.env src/workflow/cli.ts run",
     "workflow:status": "tsx --env-file-if-exists=../../.env src/workflow/cli.ts status",
-    "workflow:retry": "tsx --env-file-if-exists=../../.env src/workflow/cli.ts retry"
+    "workflow:retry": "tsx --env-file-if-exists=../../.env src/workflow/cli.ts retry",
+    "entries:add": "tsx --env-file-if-exists=../../.env src/operator/cli.ts add",
+    "entries:list": "tsx --env-file-if-exists=../../.env src/operator/cli.ts list"
   },
   "dependencies": {
     "@asteasolutions/zod-to-openapi": "^7.3.0",

@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "enabled": true,
+  "channels": ["x"],
+  "phases": [],
+  "approvalRequired": true,
+  "retryPolicy": {
+    "maxAttempts": 3,
+    "backoffSeconds": 60,
+    "backoffMultiplier": 2,
+    "staleAfterMinutes": 1440
+  },
+  "id": "7.3",
+  "name": "Best Move",
+  "sources": ["D6"],
+  "imageSources": [],
+  "schedule": [
+    {
+      "kind": "daily",
+      "time": "18:00"
+    }
+  ],
+  "timezone": "UTC",
+  "subject": {
+    "kind": "puzzle",
+    "themes": ["advantage", "crushing", "fork", "pin", "hangingPiece"]
+  },
+  "contentRules": {
+    "requiredFacts": ["puzzle.position", "puzzle.solution", "puzzle.themes"],
+    "tone": "Playful and encouraging; a puzzle for fans of every level.",
+    "structure": ["hook", "the task: find the best move for the side to play", "call to action"],
+    "restrictions": [
+      "Never reveal the solution, any move of it, or who wins material. Describe the position and the task only.",
+      "Do not name the players or the game the puzzle came from.",
+      "Do not give ratings or difficulty claims.",
+      "Invite readers to reply with their answer."
+    ],
+    "candidateCount": 3
+  },
+  "imageRules": {
+    "need": "none",
+    "preferOriginalPhoto": false,
+    "template": "chess-puzzle",
+    "composition": [
+      "Show the puzzle board from the side to move, with no markings and no solution."
+    ]
+  },
+  "priority": 50,
+  "deduplication": {
+    "keyTemplate": "{postType}:{date}",
+    "windowDays": 365,
+    "similarityThreshold": 0.9
+  },
+  "storySelection": {
+    "angles": ["puzzle_challenge"]
+  }
+}

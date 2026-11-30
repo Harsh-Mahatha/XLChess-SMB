@@ -9,10 +9,19 @@ import {
   type TimedRule,
 } from '@smb/shared';
 import type { Logger } from 'pino';
-import type { ContextResolvers } from './context.js';
+import type { ContextResolvers, ContextResult } from './context.js';
 import { writeTriggerLog } from './log.js';
 import { openOpportunityIn } from './open.js';
-import type { OpportunityContext, TickSummary } from './types.js';
+import type { OpenResult, OpportunityContext, TickSummary } from './types.js';
+
+/** A resolver that calls a provider can take a few seconds while the post type's lock is held. */
+const TX_OPTIONS = { timeout: 60_000, maxWait: 10_000 };
+
+const baseContext = (postTypeId: string): OpportunityContext => ({
+  phase: null,
+  subject: { eventRefs: {} },
+  eventKey: `pt${postTypeId.replace(/\./g, '-')}`,
+});
 
 export interface SchedulerDeps {
   db: PrismaClient;
@@ -83,11 +92,7 @@ export async function runSchedulerTick(
 
         // Determine inactiveBase (D10, D9)
         let inactiveBase:
-          | 'post_type_disabled'
-          | 'config_disabled'
-          | 'suspended'
-          | 'held_for_review'
-          | null = null;
+          'post_type_disabled' | 'config_disabled' | 'suspended' | 'held_for_review' | null = null;
 
         if (!config.enabled) {
           inactiveBase = 'config_disabled';
@@ -102,14 +107,17 @@ export async function runSchedulerTick(
         let phase: string | null = null;
 
         if (!inactiveBase) {
-          const resolver = deps.resolvers.for(postTypeId);
-          const resolved = await resolver.resolve({
-            postTypeId,
-            config,
-            trigger: 'schedule',
-            now,
-            db: tx,
-          });
+          // A resolver that needs the provider waits until a slot is due (below), so an idle tick costs no request.
+          const resolver = deps.resolvers.for(postTypeId, config);
+          const resolved: ContextResult = resolver.deferred
+            ? { kind: 'ready', context: baseContext(postTypeId) }
+            : await resolver.resolve({
+                postTypeId,
+                config,
+                trigger: 'schedule',
+                now,
+                db: tx,
+              });
 
           if (resolved.kind === 'hold') {
             inactiveBase = 'held_for_review';
@@ -161,9 +169,7 @@ export async function runSchedulerTick(
         // Create missing desired rows (D7: anchor_at = cursor_at = now)
         for (const [key, { rule }] of desiredMap) {
           if (!existingMap.has(key)) {
-            const nextRun = inactiveBase
-              ? null
-              : nextOccurrence(rule, config.timezone, now, now);
+            const nextRun = inactiveBase ? null : nextOccurrence(rule, config.timezone, now, now);
             const created = await tx.schedules.create({
               data: {
                 post_type_id: postTypeId,
@@ -351,18 +357,47 @@ export async function runSchedulerTick(
             }
             const reason = `${ruleDesc} (slot ${latest.toISOString()}), phase ${phase ?? 'base'}`;
 
-            const openRes = await openOpportunityIn(
-              tx,
-              {
-                kind: 'schedule',
+            // Resolve the subject only now that a slot is due. Nothing to post (no_subject) is not an error.
+            let slotContext = context;
+            let held: { code: string; reason: string } | null = null;
+            const deferredResolver = deps.resolvers.for(postTypeId, config);
+            if (deferredResolver.deferred) {
+              const r = await deferredResolver.resolve({
                 postTypeId,
-                slotAt: latest,
+                config,
+                trigger: 'schedule',
+                now,
+                db: tx,
+              });
+              if (r.kind === 'hold') held = r;
+              else slotContext = r.context;
+            }
+
+            const openRes: OpenResult = held
+              ? { status: 'refused', code: 'no_subject', message: held.reason }
+              : await openOpportunityIn(
+                  tx,
+                  {
+                    kind: 'schedule',
+                    postTypeId,
+                    slotAt: latest,
+                    ruleKey: key,
+                    context: slotContext,
+                    reason,
+                  },
+                  now,
+                );
+            if (held) {
+              await writeTriggerLog(tx, {
+                postTypeId,
+                triggerKind: 'schedule',
+                outcome: 'refused',
                 ruleKey: key,
-                context,
-                reason,
-              },
-              now,
-            );
+                slotAt: latest,
+                reason: `Nothing to post (${held.code}): ${held.reason}`,
+                detail: { code: held.code },
+              });
+            }
 
             if (openRes.status === 'created') {
               summary.created++;
@@ -373,7 +408,7 @@ export async function runSchedulerTick(
               lastOutcome = 'duplicate';
               lastOpportunityId = openRes.opportunityId;
             } else {
-              lastOutcome = 'none';
+              lastOutcome = held ? 'no_subject' : 'none';
             }
           }
 
@@ -391,7 +426,7 @@ export async function runSchedulerTick(
             },
           });
         }
-      });
+      }, TX_OPTIONS);
     } catch (err) {
       deps.logger.error({ err, postTypeId }, 'Error during scheduler tick for post type');
       summary.errors++;

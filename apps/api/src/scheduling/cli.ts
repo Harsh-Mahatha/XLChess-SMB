@@ -4,9 +4,10 @@ import { PostTypeConfig, isTimedRule, occurrencesBetween, resolvePhase } from '@
 import { getDb } from '../db/client.js';
 import { loadEnv } from '../env.js';
 import { createLogger } from '../logger.js';
-import { ContextResolvers } from './context.js';
+import { buildResolvers } from './resolvers.js';
 import { runSchedulerTick } from './tick.js';
-import { championshipResolver } from '../championship/resolver.js';
+import { loadConfigSet } from '../config/index.js';
+import { PrismaSourceRecordStore, createSourceGateway } from '../sources/index.js';
 
 const { positionals, values } = parseArgs({
   allowPositionals: true,
@@ -26,8 +27,8 @@ const db = await getDb();
 try {
   if (command === 'tick') {
     const now = values.now ? new Date(values.now) : new Date();
-    const resolvers = new ContextResolvers();
-    resolvers.register('1.1', championshipResolver(db));
+    const gateway = createSourceGateway(loadConfigSet().sources, new PrismaSourceRecordStore(db));
+    const resolvers = buildResolvers({ db, gateway });
     const summary = await runSchedulerTick({ db, resolvers, logger }, { now });
     console.log(JSON.stringify(summary, null, 2));
   } else if (command === 'status') {

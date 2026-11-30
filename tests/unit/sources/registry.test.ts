@@ -6,10 +6,10 @@ const base = () => structuredClone(loadConfigSet().sources) as any; // eslint-di
 const d = (r: any, id: string) => r.sources.find((s: any) => s.id === id); // eslint-disable-line @typescript-eslint/no-explicit-any
 
 describe('source registry (config/sources.json)', () => {
-  it('approves D1 (official manual record) and D3 (Lichess); other data sources fail closed', () => {
+  it('approves D1, D3, D6 and D7; the other data sources fail closed', () => {
     const { sources } = loadConfigSet().sources;
     const data = sources.filter((s) => s.kind === 'data');
-    expect(data.map((s) => s.id)).toEqual(['D1', 'D2', 'D3', 'D4', 'D5']);
+    expect(data.map((s) => s.id)).toEqual(['D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7']);
     for (const s of data) {
       if (s.kind !== 'data') continue;
       if (s.id === 'D1') {
@@ -22,6 +22,15 @@ describe('source registry (config/sources.json)', () => {
         expect(s.policy.status).toBe('approved');
         expect(s.capabilities).toEqual(['events', 'games']);
         expect(s.reliability).toBe('structured_feed');
+      } else if (s.id === 'D6') {
+        expect(s.policy.status).toBe('approved');
+        expect(s.capabilities).toEqual(['puzzles']);
+        expect(s.reliability).toBe('structured_feed');
+      } else if (s.id === 'D7') {
+        expect(s.policy.status).toBe('approved');
+        expect(s.access.method).toBe('manual');
+        expect(s.capabilities).toEqual(['entries']);
+        expect(s.reliability).toBe('official');
       } else {
         expect(s.policy.status).toBe('pending_verification');
         expect(s.policy.automatedRetrieval).toBe(false);

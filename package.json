@@ -59,6 +59,8 @@
     "workflow:run": "npm run workflow:run -w @smb/api --",
     "workflow:status": "npm run workflow:status -w @smb/api --",
     "workflow:retry": "npm run workflow:retry -w @smb/api --",
+    "entries:add": "npm run entries:add -w @smb/api --",
+    "entries:list": "npm run entries:list -w @smb/api --",
     "installer:package": "powershell -NoProfile -ExecutionPolicy Bypass -File installer/build-package.ps1",
     "installer:test": "powershell -NoProfile -ExecutionPolicy Bypass -Command \"Import-Module Pester; Invoke-Pester installer/tests\""
   },

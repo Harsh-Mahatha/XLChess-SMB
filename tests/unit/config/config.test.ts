@@ -16,10 +16,7 @@ import {
   readConfigDir,
   type RawConfigFiles,
 } from '../../../apps/api/src/config/loader.js';
-import {
-  loadTemplates,
-  templateReferenceIssues,
-} from '../../../apps/api/src/graphics/registry.js';
+import { loadTemplates, templateReferenceIssues } from '../../../apps/api/src/graphics/registry.js';
 
 const fixture = (name: string): unknown =>
   JSON.parse(readFileSync(join(import.meta.dirname, '../../fixtures/config', name), 'utf8'));
@@ -287,9 +284,11 @@ describe('adding a subtype needs configuration only', () => {
       JSON.stringify(fixture('11.1-on-this-day.json')),
     );
     const set = loadConfigSet(dir);
-    expect(set.configs.map((c) => c.config.id)).toEqual(['1.1', '11.1']);
+    const ids = set.configs.map((c) => c.config.id);
+    expect(ids).toContain('1.1');
+    expect(ids).toContain('11.1');
     // Different schedule, timezone, channels and phases than 1.1, same schema and same loader.
-    const otd = set.configs[1]!.config;
+    const otd = set.configs.find((c) => c.config.id === '11.1')!.config;
     expect(otd.schedule).toEqual([{ kind: 'daily', time: '08:00' }]);
     expect(otd.timezone).toBe('Europe/London');
     expect(resolvePhase(otd, null).schedule).toEqual(otd.schedule);
