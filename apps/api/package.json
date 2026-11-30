@@ -6,8 +6,9 @@
   "main": "dist/server.js",
   "scripts": {
     "dev": "tsx watch --env-file-if-exists=../../.env src/server.ts",
-    "build": "tsc -b",
+    "build": "prisma generate && tsc -b",
     "start": "node dist/server.js",
+    "ops": "node --env-file-if-exists=../../.env dist/ops.js",
     "config:validate": "tsx src/config/cli.ts",
     "db:pull": "prisma db pull && prisma generate",
     "db:generate": "prisma generate",
