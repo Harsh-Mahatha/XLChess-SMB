@@ -1,11 +1,11 @@
 /* eslint-disable no-console -- command-line tool */
 import { parseArgs } from 'node:util';
-import { championshipDetector, championshipResolver } from '../championship/index.js';
+import { championshipDetector } from '../championship/index.js';
 import { loadConfigSet } from '../config/loader.js';
 import { getDb } from '../db/client.js';
 import { loadEnv } from '../env.js';
 import { createLogger } from '../logger.js';
-import { ContextResolvers } from '../scheduling/context.js';
+import { buildResolvers } from '../scheduling/resolvers.js';
 import { PrismaSourceRecordStore, createSourceGateway } from '../sources/index.js';
 import { runEventPoll } from './poll.js';
 import { DetectorRegistry } from './registry.js';
@@ -29,9 +29,8 @@ const db = await getDb();
 
 function detectorsFor() {
   const configSet = loadConfigSet();
-  const resolvers = new ContextResolvers();
-  resolvers.register('1.1', championshipResolver(db));
   const gateway = createSourceGateway(configSet.sources, new PrismaSourceRecordStore(db));
+  const resolvers = buildResolvers({ db, gateway });
   return new DetectorRegistry().register(
     championshipDetector({
       db,

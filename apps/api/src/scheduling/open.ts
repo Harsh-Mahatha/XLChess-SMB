@@ -321,7 +321,7 @@ export async function openManualOpportunity(
       };
     }
     const config = PostTypeConfig.parse(activeConfigRow.config_json);
-    const resolver = deps.resolvers?.for(args.postTypeId) ?? defaultResolver;
+    const resolver = deps.resolvers?.for(args.postTypeId, config) ?? defaultResolver;
     const res = await resolver.resolve({
       postTypeId: args.postTypeId,
       config,
