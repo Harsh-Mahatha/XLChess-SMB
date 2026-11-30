@@ -66,18 +66,44 @@ async function createOppWithSubject(): Promise<string> {
      values ($1, 1, 'complete') returning id`,
     [opp!.id],
   );
-  await prisma.research_claims.create({
-    data: {
-      package_id: pkg!.id,
-      claim_key: 'game.result',
-      description: 'Result',
-      value: {
-        result: '1-0',
-        white: { name: 'Gukesh D', fideId: '46616543' },
-        black: { name: 'Sindarov J', fideId: '14205483' },
+  await prisma.research_claims.createMany({
+    data: [
+      {
+        package_id: pkg!.id,
+        claim_key: 'participants',
+        description: 'Participants',
+        value: [
+          { name: 'Gukesh D', fideId: '46616543' },
+          { name: 'Sindarov J', fideId: '14204118' },
+        ],
+        verification: 'verified',
       },
-      verification: 'verified',
-    },
+      {
+        package_id: pkg!.id,
+        claim_key: 'event.name',
+        description: 'Event',
+        value: 'World Championship 2026',
+        verification: 'verified',
+      },
+      {
+        package_id: pkg!.id,
+        claim_key: 'event.venue',
+        description: 'Venue',
+        value: 'Singapore',
+        verification: 'verified',
+      },
+      {
+        package_id: pkg!.id,
+        claim_key: 'game.result',
+        description: 'Result',
+        value: {
+          result: '1-0',
+          white: 'Gukesh D',
+          black: 'Sindarov J',
+        },
+        verification: 'verified',
+      },
+    ],
   });
   return opp!.id;
 }

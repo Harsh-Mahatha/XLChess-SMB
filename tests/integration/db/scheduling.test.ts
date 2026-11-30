@@ -55,7 +55,7 @@ describe('scheduling tick and recovery (scenarios 1-10)', () => {
     expect(schedule!.next_run_at?.toISOString()).toBe('2026-11-20T09:00:00.000Z');
 
     const oppCount = await prisma.post_opportunities.count({
-      where: { post_type_id: '1.1' },
+      where: { post_type_id: '1.1', trigger_kind: 'schedule' },
     });
     expect(oppCount).toBe(0);
   });
@@ -230,8 +230,8 @@ describe('scheduling tick and recovery (scenarios 1-10)', () => {
         },
       });
 
-      // Anchor & cursor at Nov 20 08:00Z
-      const tAnchor = new Date('2026-11-20T08:00:00Z');
+      // Anchor & cursor at Nov 20 10:00Z
+      const tAnchor = new Date('2026-11-20T10:00:00Z');
       await runSchedulerTick({ db: prisma, resolvers, logger: silentLogger }, { now: tAnchor });
 
       // Tick Nov 23 10:00Z (3 daily slots: Nov 21 09:00Z, Nov 22 09:00Z, Nov 23 09:00Z)
@@ -396,8 +396,12 @@ describe('scheduling tick and recovery (scenarios 1-10)', () => {
     expect(weeklyRow.state).toBe('inactive');
     expect(weeklyRow.inactive_reason).toBe('phase_inactive');
 
-    // Switch stub back to post_tournament (which keeps or re-enables schedule)
+    // Switch stub back to post_tournament: first tick reactivates rule anchored at Dec 24 (D6 no gap replay)
     stubPhase = 'post_tournament';
+    await runSchedulerTick(
+      { db: prisma, resolvers: phaseResolvers, logger: silentLogger },
+      { now: new Date('2026-12-24T10:00:00Z') },
+    );
     const tNextFri = new Date('2026-12-25T10:00:00Z');
     const postTourSummary = await runSchedulerTick({ db: prisma, resolvers: phaseResolvers, logger: silentLogger }, { now: tNextFri });
     expect(postTourSummary.created).toBe(1);

@@ -104,7 +104,7 @@ function makeDeps(transport: FaultyTransport, clock: ReturnType<typeof createClo
 
 describe('[AC-03][AC-13] Source outages in research & workflow', () => {
   it('[AC-13] 500 on every attempt fails research job alone with sources_failed (retryable) and no complete package', async () => {
-    const clock = createClock('2026-11-20T10:00:00Z');
+    const clock = createClock(new Date(Date.now() + 5000));
     const transport = new FaultyTransport();
     // D3 makes 2 calls (events + games), each gets 1 initial + 2 retries = 3x500
     for (let i = 0; i < 6; i++) transport.status(500);
@@ -112,19 +112,19 @@ describe('[AC-03][AC-13] Source outages in research & workflow', () => {
     const oppId = await createTournamentOpp('tournament');
     const deps = makeDeps(transport, clock);
     await advanceOpportunity(deps, oppId);
-    const ran = await runAvailableJobs(deps, { lanes: ['server'], max: 5 });
+    const ran = await runAvailableJobs(deps, { budget: 5 });
 
     expect(ran).toHaveLength(1);
-    expect(ran[0]!.outcome).toBe('retry');
+    expect(ran[0]!.outcome).toBe('requeued');
 
-    const [job] = await rows<{ status: string; error_code: string; attempt_count: number }>(
+    const [job] = await rows<{ status: string; error_code: string; attempts: number }>(
       pgc,
-      'select status, error_code, attempt_count from smb.jobs where opportunity_id = $1 order by created_at desc limit 1',
+      'select status, error_code, attempts from smb.jobs where opportunity_id = $1 order by created_at desc limit 1',
       [oppId],
     );
     expect(job!.status).toBe('queued');
     expect(job!.error_code).toBe('sources_failed');
-    expect(job!.attempt_count).toBe(1);
+    expect(job!.attempts).toBe(1);
 
     const pkgs = await rows<{ status: string }>(
       pgc,
@@ -138,11 +138,7 @@ describe('[AC-03][AC-13] Source outages in research & workflow', () => {
     const clock = createClock('2026-11-20T10:00:00Z');
     const transport = new FaultyTransport();
     // D3 events succeeds, D3 games fails with 500s -> partial package with missing game.result
-    transport
-      .ok(readLichess('tour.json'))
-      .status(500)
-      .status(500)
-      .status(500);
+    transport.ok(readLichess('tour.json')).status(500).status(500).status(500);
 
     const oppId = await createTournamentOpp('tournament');
     const gateway = createSourceGateway(registry, new PrismaSourceRecordStore(prisma), {
@@ -169,26 +165,52 @@ describe('[AC-03][AC-13] Source outages in research & workflow', () => {
   });
 
   it('[AC-13] completes research on the next tick once the source recovers after an outage', async () => {
-    const clock = createClock('2026-11-20T10:00:00Z');
-    const transport = new FaultyTransport();
-    // Attempt 1: D3 events + games fail -> retry queued with backoff
-    for (let i = 0; i < 6; i++) transport.status(500);
-    // Attempt 2 (after recovery): D3 events + games succeed (pre_tournament base phase only needs single_source facts)
-    transport
+    const clock = createClock(new Date(Date.now() + 5000));
+    let outage = true;
+    const okTransport = new FaultyTransport()
       .ok(readLichess('tour.json'))
       .ok(readLichess('round.pgn'), { headers: { 'content-type': 'application/x-chess-pgn' } });
+    const switchFetch: typeof fetch = async (input, init) => {
+      if (outage) {
+        return new Response(JSON.stringify({ error: 'HTTP 500' }), {
+          status: 500,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return okTransport.fetch(input, init);
+    };
 
-    const oppId = await createTournamentOpp(null);
-    const deps = makeDeps(transport, clock);
+    const oppId = await createTournamentOpp('pre_tournament');
+    const gateway = createSourceGateway(registry, new PrismaSourceRecordStore(prisma), {
+      fetchImpl: switchFetch,
+      now: clock.now,
+      sleep: async (ms) => {
+        clock.advance(ms);
+      },
+    });
+    const deps: WorkflowDeps = {
+      db: prisma,
+      store: new InMemoryObjectStore(),
+      channels,
+      logger,
+      gateway,
+      sources: registry,
+      templates: loadTemplates(),
+      imageRuntimes: new Map(),
+      downloader: {} as WorkflowDeps['downloader'],
+      provider: new StubProvider(),
+      now: clock.now,
+    };
     await advanceOpportunity(deps, oppId);
 
-    const first = await runAvailableJobs(deps, { lanes: ['server'], max: 5 });
-    expect(first[0]?.outcome).toBe('retry');
+    const first = await runAvailableJobs(deps, { budget: 5 });
+    expect(first[0]?.outcome).toBe('requeued');
 
     // Advance past job backoff, source is now healthy
+    outage = false;
     clock.advance({ minutes: 10 });
-    const second = await runAvailableJobs(deps, { lanes: ['server'], max: 5 });
-    expect(second[0]?.outcome).toBe('succeeded');
+    const second = await runAvailableJobs(deps, { budget: 5 });
+    expect(second[0]?.outcome).toBe('completed');
 
     const [pkg] = await rows<{ status: string }>(
       pgc,

@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it, inject } from 'vitest';
 import {
   StubProvider,
   STUB_HANDLERS,
+  WORKER_PROTOCOL_VERSION,
   promptVersions,
   runGeneration,
   type AiProvider,
@@ -26,19 +27,17 @@ import {
   generateCandidates,
   saveGeneration,
 } from '../../../apps/api/src/generation/index.js';
-import { claimJob, enqueueJob } from '../../../apps/api/src/jobs/index.js';
+import { claimJob, completeJob, enqueueJob } from '../../../apps/api/src/jobs/index.js';
 import { healthReport } from '../../../apps/api/src/metrics/health.js';
 import { selectStory } from '../../../apps/api/src/story/index.js';
 import { InMemoryObjectStore } from '../../../apps/api/src/storage/index.js';
 import {
-  WORKER_PROTOCOL_VERSION,
   claimWorkerJob,
   completeWorkerJob,
   createPairingCode,
   pairWorker,
 } from '../../../apps/api/src/workers/index.js';
 import {
-  advanceOpportunity,
   createWorkflowDeps,
   processJob,
   resumeOpportunity,
@@ -53,7 +52,10 @@ let configId: string;
 let channels: ChannelsRegistry;
 let counter = 0;
 
-const silentLogger = pino({ level: 'silent' }, new Readable({ read() {} }) as unknown as NodeJS.WritableStream);
+const silentLogger = pino(
+  { level: 'silent' },
+  new Readable({ read() {} }) as unknown as NodeJS.WritableStream,
+);
 
 interface ClaimSeed {
   key: string;
@@ -200,7 +202,9 @@ describe('[AC-03][AC-05] AI generation failure paths and workflow recovery', () 
     const valid = await runGeneration(new StubProvider(), input);
 
     const two = { ...valid, candidates: valid.candidates.slice(0, 2) };
-    await expect(saveGeneration(prisma, input, selectionId, two)).rejects.toThrow(/expected candidates/);
+    await expect(saveGeneration(prisma, input, selectionId, two)).rejects.toThrow(
+      /expected candidates/,
+    );
 
     const four = { ...valid, candidates: [...valid.candidates, valid.candidates[0]!] };
     await expect(saveGeneration(prisma, input, selectionId, four)).rejects.toThrow(
@@ -226,18 +230,21 @@ describe('[AC-03][AC-05] AI generation failure paths and workflow recovery', () 
   it('flags 3 identical candidates, unknown claim, invented number, and over-limit as never passed', async () => {
     const { opportunityId } = await seedGeneratingOpportunity([resultClaim(), nextGameClaim()]);
 
-    const identicalHandler: StubHandler = (task) => {
-      const t = task.input as { angle: { requiredFacts: string[] } };
+    const identicalHandler: StubHandler = () => {
       return {
         headline: 'Identical headline for every slot',
         caption: 'Gukesh D won 1-0 against Sindarov J in this round.',
         channelTexts: { x: 'Gukesh D won 1-0.' },
-        claimKeys: t.angle.requiredFacts,
+        claimKeys: ['game.result'],
         hashtags: ['#chess'],
       } satisfies CandidateDraft;
     };
     const identicalOut = await generateCandidates(
-      { db: prisma, provider: new StubProvider({ handlers: { candidate: identicalHandler } }), channels },
+      {
+        db: prisma,
+        provider: new StubProvider({ handlers: { candidate: identicalHandler } }),
+        channels,
+      },
       opportunityId,
     );
     expect(identicalOut.candidates.some((c) => !c.passed)).toBe(true);
@@ -280,14 +287,17 @@ describe('[AC-03][AC-05] AI generation failure paths and workflow recovery', () 
     );
     expect(out.candidates.every((c) => c.passed === false)).toBe(true);
 
-    const saved = await rows<{ slot: string; validation: { text: { issues: { code: string }[] } } }>(
+    const saved = await rows<{
+      slot: string;
+      validation: { text: { issues: { code: string }[] } };
+    }>(
       pgc,
       'select slot, validation from smb.post_candidates where opportunity_id = $1 order by slot',
       [badDetails.opportunityId],
     );
     expect(saved[0]!.validation.text.issues.map((i) => i.code)).toContain('unknown_claim');
     expect(saved[1]!.validation.text.issues.map((i) => i.code)).toContain('unsupported_rating');
-    expect(saved[2]!.validation.text.issues.map((i) => i.code)).toContain('over_channel_limit');
+    expect(saved[2]!.validation.text.issues.map((i) => i.code)).toContain('too_long');
   });
 
   it('strips/blocks prompt injection ("ignore previous instructions") before reaching generation', async () => {
@@ -312,8 +322,11 @@ describe('[AC-03][AC-05] AI generation failure paths and workflow recovery', () 
   });
 
   it('marks job dead after 3 AI timeouts, moves opportunity to failed, opens dead_jobs alert, and resumes on admin retry', async () => {
-    const { opportunityId } = await seedGeneratingOpportunity([resultClaim(), nextGameClaim()]);
-    const clock = createClock('2026-11-20T12:00:00Z');
+    const { opportunityId, selectionId } = await seedGeneratingOpportunity([
+      resultClaim(),
+      nextGameClaim(),
+    ]);
+    const clock = createClock(new Date(Date.now() + 5000));
     const env = loadEnv({ NODE_ENV: 'test', SMB_PUBLISH_MODE: 'dry_run' });
     const configSet = loadConfigSet();
 
@@ -325,36 +338,43 @@ describe('[AC-03][AC-05] AI generation failure paths and workflow recovery', () 
         throw err;
       },
     };
-    const wfDeps = createWorkflowDeps({
-      db: prisma,
-      store: new InMemoryObjectStore(),
-      configSet,
-      env,
-      logger: silentLogger,
+    const wfDeps = {
+      ...createWorkflowDeps({
+        db: prisma,
+        store: new InMemoryObjectStore(),
+        configSet,
+        env,
+        logger: silentLogger,
+      }),
       provider: timeoutProvider,
       now: () => clock.now(),
-    });
+    };
 
     // Mark images_discover succeeded so the workflow gate only exercises candidates_generate retries
     await enqueueJob(prisma, {
       kind: 'images_discover',
       opportunityId,
-      idempotencyKey: `images-ok:${opportunityId}`,
-      payload: { opportunityId },
+      idempotencyKey: `images:${opportunityId}:${selectionId}`,
+      payload: { opportunityId, selectionId },
     });
-    const imgJob = await claimJob(prisma, { lane: 'server', kinds: ['images_discover'], leaseSeconds: 60, now: clock.now() });
-    await pgc.query("update smb.jobs set status = 'succeeded', finished_at = now() where id = $1", [imgJob!.id]);
+    const imgJob = await claimJob(prisma, {
+      lane: 'server',
+      kinds: ['images_discover'],
+      leaseSeconds: 60,
+      now: clock.now(),
+    });
+    await completeJob(prisma, imgJob!.id, imgJob!.lease_id!, { status: 'none_found' }, clock.now());
 
     const { job } = await enqueueJob(prisma, {
       kind: 'candidates_generate',
       opportunityId,
-      idempotencyKey: `gen-timeout:${opportunityId}`,
+      idempotencyKey: `generate:${opportunityId}:${selectionId}`,
       maxAttempts: 3,
       payload: { opportunityId },
     });
 
     for (let attempt = 1; attempt <= 3; attempt++) {
-      await pgc.query("update smb.jobs set run_after = $2 where id = $1", [job.id, clock.now()]);
+      await pgc.query('update smb.jobs set run_after = $2 where id = $1', [job.id, clock.now()]);
       const claimed = await claimJob(prisma, {
         lane: 'gpu',
         kinds: ['candidates_generate'],
@@ -365,7 +385,7 @@ describe('[AC-03][AC-05] AI generation failure paths and workflow recovery', () 
       const outcome = await processJob(wfDeps, claimed!);
       if (attempt < 3) {
         expect(outcome.outcome).toBe('requeued');
-        clock.advanceMinutes(10);
+        clock.advance({ minutes: 10 });
       } else {
         expect(outcome.outcome).toBe('dead');
       }
@@ -399,7 +419,7 @@ describe('[AC-03][AC-05] AI generation failure paths and workflow recovery', () 
 
   it('rejects worker job completion when prompt versions do not match server', async () => {
     const { opportunityId } = await seedGeneratingOpportunity([resultClaim(), nextGameClaim()]);
-    const clock = createClock('2026-11-20T12:00:00Z');
+    const clock = createClock(new Date(Date.now() + 5000));
     const env = loadEnv({ NODE_ENV: 'test', SMB_PUBLISH_MODE: 'dry_run' });
     const configSet = loadConfigSet();
     const workflow = createWorkflowDeps({
@@ -472,8 +492,8 @@ describe('[AC-03][AC-05] AI generation failure paths and workflow recovery', () 
 
   it('retries research when a required fact is missing and skips as stale once not_after passes', async () => {
     const n = ++counter;
-    const clock = createClock('2026-11-20T12:00:00Z');
-    const notAfter = new Date('2026-11-20T13:00:00Z');
+    const clock = createClock(new Date(Date.now() + 5000));
+    const notAfter = new Date(clock.now().getTime() + 3600_000);
     const [opp] = await rows<{ id: string }>(
       pgc,
       `insert into smb.post_opportunities (post_type_id, post_config_id, dedupe_key, trigger_kind, phase, status, not_after)
@@ -485,6 +505,7 @@ describe('[AC-03][AC-05] AI generation failure paths and workflow recovery', () 
       opportunityId: opp!.id,
       idempotencyKey: `research-stale:${opp!.id}`,
       maxAttempts: 5,
+      runAfter: clock.now(),
       notAfter,
       payload: { opportunityId: opp!.id },
     });
@@ -498,21 +519,23 @@ describe('[AC-03][AC-05] AI generation failure paths and workflow recovery', () 
     expect(claimed?.opportunity_id).toBe(opp!.id);
 
     const env = loadEnv({ NODE_ENV: 'test', SMB_PUBLISH_MODE: 'dry_run' });
-    const wfDeps = createWorkflowDeps({
-      db: prisma,
-      store: new InMemoryObjectStore(),
-      configSet: loadConfigSet(),
-      env,
-      logger: silentLogger,
+    const wfDeps = {
+      ...createWorkflowDeps({
+        db: prisma,
+        store: new InMemoryObjectStore(),
+        configSet: loadConfigSet(),
+        env,
+        logger: silentLogger,
+      }),
       now: () => clock.now(),
-    });
+    };
     // Without an official/D3 payload, executeJob for research_build fails or returns partial; simulate transient requeue.
     await pgc.query(
       "update smb.jobs set status = 'queued', run_after = $2, lease_id = null where id = $1",
-      [claimed!.id, new Date('2026-11-20T12:30:00Z')],
+      [claimed!.id, new Date(clock.now().getTime() + 1800_000)],
     );
 
-    clock.set('2026-11-20T13:05:00Z');
+    clock.advance({ minutes: 65 });
     const tick = await runWorkflowTick(wfDeps);
     expect(tick.ran).toBe(true);
     expect(tick.staleSkipped).toContain(opp!.id);

@@ -2,7 +2,6 @@ import { Writable } from 'node:stream';
 import { PrismaClient } from '@prisma/client';
 import type { Express } from 'express';
 import { SignJWT } from 'jose';
-import pino from 'pino';
 import sharp from 'sharp';
 import request from 'supertest';
 import type pg from 'pg';
@@ -11,7 +10,11 @@ import type { ChannelsRegistry } from '@smb/shared';
 import { createApp } from '../../../apps/api/src/app.js';
 import { verifyOriginal } from '../../../apps/api/src/assets/index.js';
 import { createTokenVerifier, type TokenVerifier } from '../../../apps/api/src/auth/index.js';
-import { buildConfigSet, loadConfigSet, readConfigDir } from '../../../apps/api/src/config/loader.js';
+import {
+  buildConfigSet,
+  loadConfigSet,
+  readConfigDir,
+} from '../../../apps/api/src/config/loader.js';
 import { syncConfigs } from '../../../apps/api/src/config/sync.js';
 import { loadEnv, type Env } from '../../../apps/api/src/env.js';
 import { DetectorRegistry } from '../../../apps/api/src/events/index.js';
@@ -32,10 +35,14 @@ import {
   publishDue,
   publishPublication,
   reconcilePublication,
-  type ChannelPublisher,
   type PublishDeps,
+  type SocialPublisher,
 } from '../../../apps/api/src/publishing/index.js';
-import { approveRevision, type ActionContext, type ReviewActor } from '../../../apps/api/src/review/index.js';
+import {
+  approveRevision,
+  type ActionContext,
+  type ReviewActor,
+} from '../../../apps/api/src/review/index.js';
 import { ContextResolvers } from '../../../apps/api/src/scheduling/index.js';
 import {
   BUCKETS,
@@ -121,8 +128,9 @@ async function seedPhoto(width: number, height: number): Promise<string> {
       attribution_required: true,
       attribution_text: 'Photo: A. Photographer',
       share_alike: true,
-      decision: 'approved',
+      decision: 'accepted',
       decision_reason: 'ok',
+      verified_at: new Date(),
       verified_by: 'test',
     },
   });
@@ -367,7 +375,7 @@ describe('[AC-10][AC-11][AC-14] Publishing failures, reconciliation, retries & l
       'uncertain',
     );
 
-    clock.advanceMinutes(2);
+    clock.advance({ minutes: 2 });
     await reconcilePublication(makeDeps({ now: () => clock.now() }), pub1);
     expect((await prisma.publications.findUniqueOrThrow({ where: { id: pub1 } })).status).toBe(
       'pending',
@@ -391,7 +399,7 @@ describe('[AC-10][AC-11][AC-14] Publishing failures, reconciliation, retries & l
     fakeX.acceptThenHangNextCreate = true;
 
     await publishDue(makeDeps({ now: () => clock.now() }));
-    clock.advanceMinutes(2);
+    clock.advance({ minutes: 2 });
     await publishDue(makeDeps({ now: () => clock.now() }));
 
     expect((await prisma.publications.findUniqueOrThrow({ where: { id: pub2 } })).status).toBe(
@@ -428,6 +436,11 @@ describe('[AC-10][AC-11][AC-14] Publishing failures, reconciliation, retries & l
     });
     expect(hBefore.alerts.some((a) => a.key === 'publications_uncertain')).toBe(true);
 
+    fakeX.tweets.push({
+      id: 'manual-tweet-777',
+      text: 'Manual post',
+      created_at: new Date().toISOString(),
+    });
     const token = await adminJwt();
     const resolved = await request(app)
       .post(`/v1/publications/${pubId}/resolve`)
@@ -468,11 +481,11 @@ describe('[AC-10][AC-11][AC-14] Publishing failures, reconciliation, retries & l
     expect(rlRow.status).toBe('pending');
     expect(rlRow.attempt_count).toBe(0);
 
-    clock.advanceSeconds(30);
+    clock.advance({ seconds: 30 });
     await publishDue(makeDeps({ now: () => clock.now() }));
     expect(fakeX.tweets).toHaveLength(0);
 
-    clock.advanceSeconds(120);
+    clock.advance({ seconds: 120 });
     await publishDue(makeDeps({ now: () => clock.now() }));
     expect((await prisma.publications.findUniqueOrThrow({ where: { id: pub1 } })).status).toBe(
       'published',
@@ -496,7 +509,7 @@ describe('[AC-10][AC-11][AC-14] Publishing failures, reconciliation, retries & l
     );
     expect(fakeX.tweets).toHaveLength(0);
 
-    clock.advanceMinutes(10);
+    clock.advance({ minutes: 10 });
     await publishDue(makeDeps({ now: () => clock.now() }));
     expect((await prisma.publications.findUniqueOrThrow({ where: { id: pub2 } })).status).toBe(
       'published',
@@ -534,11 +547,9 @@ describe('[AC-10][AC-11][AC-14] Publishing failures, reconciliation, retries & l
       .set('Authorization', `Bearer ${token}`)
       .expect(200);
 
-    const surface = [
-      logLines.join('\n'),
-      JSON.stringify(pub),
-      JSON.stringify(detail.body),
-    ].join('\n');
+    const surface = [logLines.join('\n'), JSON.stringify(pub), JSON.stringify(detail.body)].join(
+      '\n',
+    );
     for (const secret of [
       FAKE_CREDS.apiKey,
       FAKE_CREDS.apiSecret,
@@ -586,7 +597,11 @@ describe('[AC-10][AC-11][AC-14] Publishing failures, reconciliation, retries & l
     const fbPub = approved.publications!.find((p) => p.channel === 'facebook')!;
 
     let fbShouldFail = true;
-    const fbPublisher: ChannelPublisher = {
+    const fbPublisher: SocialPublisher = {
+      channel: 'facebook',
+      validate() {
+        return { ok: true, problems: [] };
+      },
       async publish() {
         if (fbShouldFail) {
           throw new PublishError('permanent', 'fb_api_error', 'Facebook graph outage');
@@ -603,7 +618,7 @@ describe('[AC-10][AC-11][AC-14] Publishing failures, reconciliation, retries & l
         return { kind: 'absent' };
       },
       async getStatus() {
-        return 'ok';
+        return 'live';
       },
     };
 
@@ -657,23 +672,63 @@ describe('[AC-10][AC-11][AC-14] Publishing failures, reconciliation, retries & l
     const pubId = approved.publications![0]!.id;
 
     await publishDue(makeDeps());
-    expect(
-      (await prisma.publications.findUniqueOrThrow({ where: { id: pubId } })).status,
-    ).toBe('dry_run_recorded');
+    expect((await prisma.publications.findUniqueOrThrow({ where: { id: pubId } })).status).toBe(
+      'dry_run_recorded',
+    );
     expect(fakeX.recorded).toHaveLength(0);
 
     // Raising mode to sandbox and running publishDue leaves dry_run_recorded untouched
     await publishDue(makeDeps({ modeOf: async () => 'sandbox' }));
-    expect(
-      (await prisma.publications.findUniqueOrThrow({ where: { id: pubId } })).status,
-    ).toBe('dry_run_recorded');
+    expect((await prisma.publications.findUniqueOrThrow({ where: { id: pubId } })).status).toBe(
+      'dry_run_recorded',
+    );
     expect(fakeX.recorded).toHaveLength(0);
 
-    // Missing any 1 of the 3 live gates blocks live mode
-    const gateCases: Array<Partial<Record<string, string>>> = [
-      { SMB_PUBLISH_MODE: 'sandbox', SMB_ALLOW_LIVE_PUBLISH: 'true', SMB_DEPLOYMENT: 'production' },
-      { SMB_PUBLISH_MODE: 'live', SMB_ALLOW_LIVE_PUBLISH: 'false', SMB_DEPLOYMENT: 'production' },
-      { SMB_PUBLISH_MODE: 'live', SMB_ALLOW_LIVE_PUBLISH: 'true', SMB_DEPLOYMENT: 'staging' },
+    // Live env gate 2: SMB_PUBLISH_MODE=live without SMB_ALLOW_LIVE_PUBLISH=true throws at boot
+    expect(() =>
+      loadEnv({
+        NODE_ENV: 'production',
+        SMB_AI_PROVIDER: 'worker',
+        SMB_PUBLISH_MODE: 'live',
+        SMB_ALLOW_LIVE_PUBLISH: 'false',
+        SMB_DEPLOYMENT: 'production',
+        X_CREDENTIALS_DEPLOYMENT: 'production',
+        DATABASE_URL: 'postgresql://postgres:postgres@127.0.0.1:5432/postgres?schema=smb',
+        SUPABASE_URL: 'https://example.supabase.co',
+        SUPABASE_SERVICE_ROLE_KEY: 'sr-key',
+        XLCHESS_JWT_ALG: 'HS256',
+        XLCHESS_JWT_SECRET: 's'.repeat(32),
+        XLCHESS_JWT_ISSUER: 'xlchess',
+        XLCHESS_JWT_AUDIENCE: 'smb',
+        X_API_KEY: 'k',
+        X_API_SECRET: 's',
+        X_ACCESS_TOKEN: 'at',
+        X_ACCESS_TOKEN_SECRET: 'ats',
+        X_USER_ID: '12345678',
+      }),
+    ).toThrow(/SMB_ALLOW_LIVE_PUBLISH/);
+
+    // Missing any 1 of the remaining ceiling/deployment gates blocks live mode in admin API
+    const gateCases: Array<{
+      env: Partial<Record<string, string>>;
+      expectedCode: string;
+    }> = [
+      {
+        env: {
+          SMB_PUBLISH_MODE: 'sandbox',
+          SMB_ALLOW_LIVE_PUBLISH: 'true',
+          SMB_DEPLOYMENT: 'production',
+        },
+        expectedCode: 'mode_above_ceiling',
+      },
+      {
+        env: {
+          SMB_PUBLISH_MODE: 'live',
+          SMB_ALLOW_LIVE_PUBLISH: 'true',
+          SMB_DEPLOYMENT: 'staging',
+        },
+        expectedCode: 'live_not_allowed',
+      },
     ];
     for (const gate of gateCases) {
       const testEnv = loadEnv({
@@ -691,13 +746,20 @@ describe('[AC-10][AC-11][AC-14] Publishing failures, reconciliation, retries & l
         X_ACCESS_TOKEN: 'at',
         X_ACCESS_TOKEN_SECRET: 'ats',
         X_USER_ID: '12345678',
-        X_CREDENTIALS_DEPLOYMENT: gate.SMB_DEPLOYMENT ?? 'production',
-        ...gate,
+        X_CREDENTIALS_DEPLOYMENT: gate.env.SMB_DEPLOYMENT ?? 'production',
+        ...gate.env,
       });
       const cfg = loadConfigSet();
       const gatedApp = createApp({
         env: testEnv,
-        logger: createLogger(testEnv, new Writable({ write(_c, _e, cb) { cb(); } })),
+        logger: createLogger(
+          testEnv,
+          new Writable({
+            write(_c, _e, cb) {
+              cb();
+            },
+          }),
+        ),
         admin: { verifier, db: prisma, configSet: cfg, env: testEnv },
       });
       const token = await adminJwt();
@@ -713,7 +775,7 @@ describe('[AC-10][AC-11][AC-14] Publishing failures, reconciliation, retries & l
         .set('Authorization', `Bearer ${token}`)
         .send({ mode: 'live', reason: 'Missing live gate', confirm: 'PUBLISH LIVE' });
       expect(blocked.status).toBe(409);
-      expect(blocked.body.error.code).toBe('mode_above_ceiling');
+      expect(blocked.body.error.code).toBe(gate.expectedCode);
     }
 
     // Mismatched X_CREDENTIALS_DEPLOYMENT throws at boot

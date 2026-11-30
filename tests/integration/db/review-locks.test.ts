@@ -63,7 +63,10 @@ let counter = 0;
 
 const SECRET = 'review-locks-secret-0123456789abcdef012345';
 const jwtKey = new TextEncoder().encode(SECRET);
-const logger = pino({ level: 'silent' }, new Readable({ read() {} }) as unknown as NodeJS.WritableStream);
+const logger = pino(
+  { level: 'silent' },
+  new Readable({ read() {} }) as unknown as NodeJS.WritableStream,
+);
 
 const alice: ReviewActor = { userId: 'user-alice', role: 'reviewer' };
 const bob: ReviewActor = { userId: 'user-bob', role: 'reviewer' };
@@ -119,8 +122,9 @@ async function seedPhoto(width: number, height: number): Promise<string> {
       attribution_required: true,
       attribution_text: 'Photo: A. Photographer',
       share_alike: true,
-      decision: 'approved',
+      decision: 'accepted',
       decision_reason: 'ok',
+      verified_at: new Date(),
       verified_by: 'test',
     },
   });
@@ -340,11 +344,9 @@ describe('[AC-09] Approval concurrency, optimistic locks, pre-checks, RBAC & tam
       "select id from smb.review_actions where opportunity_id = $1 and action = 'approve'",
       [f.opportunityId],
     );
-    const pubs = await rows(
-      pgc,
-      'select id from smb.publications where approval_id = $1',
-      [(approvals[0] as { id: string }).id],
-    );
+    const pubs = await rows(pgc, 'select id from smb.publications where approval_id = $1', [
+      (approvals[0] as { id: string }).id,
+    ]);
     expect(approvals).toHaveLength(1);
     expect(pubs).toHaveLength(1);
   });
@@ -428,6 +430,13 @@ describe('[AC-09] Approval concurrency, optimistic locks, pre-checks, RBAC & tam
         source_page_url: 'https://commons.wikimedia.org/wiki/File:X.jpg',
         photographer: 'A. Photographer',
         licence_type: 'CC BY-SA',
+        licence_version: '4.0',
+        licence_url: 'https://creativecommons.org/licenses/by-sa/4.0/',
+        commercial_use_allowed: false,
+        modifications_allowed: false,
+        attribution_required: true,
+        attribution_text: 'Photo: A. Photographer',
+        share_alike: false,
         decision: 'rejected',
         decision_reason: 'revoked',
         verified_at: new Date(Date.now() + 1000),
@@ -478,7 +487,11 @@ describe('[AC-09] Approval concurrency, optimistic locks, pre-checks, RBAC & tam
     const reviewerJwt = await mint({ smb_role: 'reviewer' }, { sub: 'rev-rbac' });
     const adminJwt = await mint({ smb_role: 'admin' }, { sub: 'adm-rbac' });
 
-    const adminRoutes: ['get' | 'post' | 'put' | 'patch' | 'delete', string, Record<string, unknown>?][] = [
+    const adminRoutes: [
+      'get' | 'post' | 'put' | 'patch' | 'delete',
+      string,
+      Record<string, unknown>?,
+    ][] = [
       ['get', '/v1/publications'],
       ['put', '/v1/admin/publish-mode', { mode: 'dry_run', reason: 'should fail for reviewer' }],
       ['post', '/v1/schedules/suspend', { postTypeId: '1.1', reason: 'nope' }],

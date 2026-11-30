@@ -27,9 +27,10 @@ function hostFromUrl(input: string | URL): { host: string; label: string } {
   }
 }
 
-function extractHttpTarget(
-  input: string | URL | http.RequestOptions | https.RequestOptions,
-): { host: string; label: string } {
+function extractHttpTarget(input: string | URL | http.RequestOptions | https.RequestOptions): {
+  host: string;
+  label: string;
+} {
   if (typeof input === 'string' || input instanceof URL) {
     return hostFromUrl(input);
   }
@@ -44,8 +45,14 @@ function extractHttpTarget(
   };
 }
 
-function extractNetTarget(args: unknown[]): { host: string | undefined; isPipe: boolean; label: string } {
-  const first = args[0];
+function extractNetTarget(args: unknown[]): {
+  host: string | undefined;
+  isPipe: boolean;
+  label: string;
+} {
+  // Node's net.connect/Socket.connect normalises arguments into [[options, cb]].
+  const unwrapped = Array.isArray(args[0]) ? (args[0] as unknown[]) : args;
+  const first = unwrapped[0];
   if (typeof first === 'string') {
     // Unix domain socket or Windows named pipe (e.g. \\.\pipe\...)
     if (first.startsWith('\\\\') || first.startsWith('/') || first.includes('.sock')) {
@@ -54,7 +61,7 @@ function extractNetTarget(args: unknown[]): { host: string | undefined; isPipe: 
     return { host: undefined, isPipe: true, label: first };
   }
   if (typeof first === 'number') {
-    const second = typeof args[1] === 'string' ? args[1] : 'localhost';
+    const second = typeof unwrapped[1] === 'string' ? unwrapped[1] : 'localhost';
     return { host: second, isPipe: false, label: `${second}:${first}` };
   }
   if (first && typeof first === 'object') {
@@ -83,11 +90,7 @@ export function installNoNetworkGuard(): void {
     init?: Parameters<typeof fetch>[1],
   ): ReturnType<typeof fetch> {
     const urlStr =
-      typeof input === 'string'
-        ? input
-        : input instanceof URL
-          ? input.toString()
-          : input.url;
+      typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
     const { host, label } = hostFromUrl(urlStr);
     if (!isAllowedTestHost(host)) {
       throw new Error(`Network call blocked in tests: ${label}`);

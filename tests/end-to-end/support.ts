@@ -5,15 +5,9 @@ import { Writable } from 'node:stream';
 import { PrismaClient } from '@prisma/client';
 import type { Express } from 'express';
 import { SignJWT } from 'jose';
-import pino from 'pino';
 import sharp from 'sharp';
 import request from 'supertest';
-import type pg from 'pg';
-import {
-  StubProvider,
-  type AiProvider,
-  type ChannelsRegistry,
-} from '@smb/shared';
+import { StubProvider, type AiProvider, type ChannelsRegistry } from '@smb/shared';
 import { createApp } from '../../apps/api/src/app.js';
 import { createTokenVerifier, type TokenVerifier } from '../../apps/api/src/auth/index.js';
 import {
@@ -71,11 +65,13 @@ export interface FakeWikimediaState {
   mode: 'accepted' | 'rejected' | 'empty' | 'status_500';
 }
 
-export async function createE2eHarness(opts: {
-  providerMode?: 'stub' | 'worker';
-  enableFacebook?: boolean;
-  publishMode?: 'dry_run' | 'sandbox';
-} = {}) {
+export async function createE2eHarness(
+  opts: {
+    providerMode?: 'stub' | 'worker';
+    enableFacebook?: boolean;
+    publishMode?: 'dry_run' | 'sandbox';
+  } = {},
+) {
   const pgc = await freshDb();
   const dbUrl = (await import('vitest')).inject('dbUrl');
   const prisma = new PrismaClient({ datasourceUrl: `${dbUrl}?schema=smb` });
@@ -92,7 +88,7 @@ export async function createE2eHarness(opts: {
   await syncConfigs(prisma, configSet);
 
   const channels: ChannelsRegistry = configSet.channels;
-  const clock: VirtualClock = createClock(new Date());
+  const clock: VirtualClock = createClock(new Date(Date.now() + 5000));
   const store = new InMemoryObjectStore();
   const logLines: string[] = [];
 
@@ -102,7 +98,7 @@ export async function createE2eHarness(opts: {
     SMB_PUBLISH_MODE: opts.publishMode ?? 'sandbox',
     SMB_ALLOW_LIVE_PUBLISH: 'false',
     SMB_AI_PROVIDER: opts.providerMode ?? 'stub',
-    SMB_WORKER_LEASE_SECONDS: '30',
+    SMB_WORKER_LEASE_SECONDS: '60',
     XLCHESS_JWT_SECRET: E2E_SECRETS.jwtSecret,
     XLCHESS_JWT_ISSUER: 'xlchess',
     XLCHESS_JWT_AUDIENCE: 'smb',
@@ -256,7 +252,9 @@ export async function createE2eHarness(opts: {
           entities: {
             [ids]: {
               claims: {
-                P18: [{ rank: 'normal', mainsnak: { datavalue: { value: fileName, type: 'string' } } }],
+                P18: [
+                  { rank: 'normal', mainsnak: { datavalue: { value: fileName, type: 'string' } } },
+                ],
               },
             },
           },
@@ -293,7 +291,9 @@ export async function createE2eHarness(opts: {
                     extmetadata: isRejected
                       ? {
                           LicenseShortName: { value: 'CC BY-NC-SA 4.0' },
-                          LicenseUrl: { value: 'https://creativecommons.org/licenses/by-nc-sa/4.0/' },
+                          LicenseUrl: {
+                            value: 'https://creativecommons.org/licenses/by-nc-sa/4.0/',
+                          },
                           Artist: { value: 'Restricted Photog' },
                           AttributionRequired: { value: 'true' },
                           NonFree: { value: 'true' },
@@ -508,7 +508,7 @@ export async function createE2eHarness(opts: {
         await publishDue(makePublishDeps());
       }
       if (await predicate()) return;
-      clock.advanceSeconds(stepSeconds);
+      clock.advance({ seconds: stepSeconds });
     }
     throw new Error(`driveUntil timed out after ${maxSteps} steps`);
   }

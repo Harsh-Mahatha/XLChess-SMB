@@ -15,11 +15,11 @@ describe('schedule property tests', () => {
         fc.integer({ min: 1, max: 14 * 24 * 3600 * 1000 }),
         (tz, hour, minute, startMs, spanMs) => {
           const time = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
-          const rule: TimedRule = { kind: 'daily', times: [time], staleAfterMinutes: 60 };
+          const rule: TimedRule = { kind: 'daily', time };
           const after = new Date(startMs);
           const upTo = new Date(startMs + spanMs);
 
-          const occs = occurrencesBetween(rule, tz, after, upTo);
+          const occs = occurrencesBetween(rule, tz, after, upTo, after);
           for (let i = 0; i < occs.length; i++) {
             const t = occs[i]!.getTime();
             expect(t).toBeGreaterThan(after.getTime());

@@ -5,6 +5,9 @@ import { PublishError, type SocialPublisher } from './types.js';
 
 export interface PublisherDeps {
   x?: XPublisher;
+  facebook?: SocialPublisher;
+  instagram?: SocialPublisher;
+  discord?: SocialPublisher;
 }
 
 export function publisherFor(
@@ -13,6 +16,10 @@ export function publisherFor(
   deps: PublisherDeps,
 ): SocialPublisher {
   if (channel !== 'x') {
+    const adapter = deps[channel];
+    if ((mode === 'sandbox' || mode === 'live') && adapter) {
+      return adapter;
+    }
     throw new PublishError(
       'permanent',
       'channel_not_supported',

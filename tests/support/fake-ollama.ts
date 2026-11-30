@@ -1,13 +1,7 @@
 import { createServer, type Server } from 'node:http';
 
 export type FakeOllamaMode =
-  | 'ok'
-  | 'bad_json'
-  | 'model_missing'
-  | 'oom'
-  | 'hang'
-  | 'crash_mid_stream'
-  | 'slow';
+  'ok' | 'bad_json' | 'model_missing' | 'oom' | 'hang' | 'crash_mid_stream' | 'slow';
 
 export interface RecordedOllamaCall {
   method: string;
@@ -112,7 +106,9 @@ export class FakeOllamaServer {
     }
     if (mode === 'model_missing') {
       res.writeHead(404, { 'content-type': 'application/json' });
-      res.end(JSON.stringify({ error: `model '${this.modelName}' not found, try pulling it first` }));
+      res.end(
+        JSON.stringify({ error: `model '${this.modelName}' not found, try pulling it first` }),
+      );
       return;
     }
     if (mode === 'oom') {

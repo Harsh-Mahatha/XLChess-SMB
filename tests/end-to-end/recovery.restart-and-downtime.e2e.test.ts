@@ -58,7 +58,7 @@ describe('[AC-13] E2E Crash Restart & Downtime Recovery', () => {
     expect(h.fakeX.tweets).toHaveLength(1);
 
     // Restart after stale crash timeout -> recovers -> reconciles -> published without duplicating
-    h.clock.advanceSeconds(300);
+    h.clock.advance({ seconds: 300 });
     await h.driveUntil(async () => {
       const p = await h.prisma.publications.findUniqueOrThrow({ where: { id: pubId } });
       return p.status === 'published';
@@ -76,7 +76,7 @@ describe('[AC-13] E2E Crash Restart & Downtime Recovery', () => {
     ).then((r) => r.rows)) as { id: string }[];
 
     // Simulate 3 days offline
-    h.clock.advanceHours(72);
+    h.clock.advance({ hours: 72 });
 
     await h.driveUntil(async () => {
       const o = await h.prisma.post_opportunities.findUniqueOrThrow({ where: { id: staleOpp!.id } });

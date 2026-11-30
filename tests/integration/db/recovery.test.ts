@@ -6,6 +6,7 @@ import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it, inject } from 'vitest';
 import {
   StubProvider,
+  WORKER_PROTOCOL_VERSION,
   promptVersions,
   runGeneration,
   type ChannelsRegistry,
@@ -15,15 +16,18 @@ import { syncConfigs } from '../../../apps/api/src/config/sync.js';
 import { syncSources } from '../../../apps/api/src/config/sources-sync.js';
 import { loadEnv } from '../../../apps/api/src/env.js';
 import { loadTemplates } from '../../../apps/api/src/graphics/index.js';
-import { HttpImageDownloader, type ImageSourceRuntime } from '../../../apps/api/src/images/index.js';
-import { claimJob, enqueueJob } from '../../../apps/api/src/jobs/index.js';
+import {
+  HttpImageDownloader,
+  type ImageSourceRuntime,
+} from '../../../apps/api/src/images/index.js';
+import { claimJob } from '../../../apps/api/src/jobs/index.js';
 import {
   XClient,
   XPublisher,
   publishDue,
   type PublishDeps,
 } from '../../../apps/api/src/publishing/index.js';
-import { approveRevision, type ActionContext, type ReviewActor } from '../../../apps/api/src/review/index.js';
+import { approveRevision, type ReviewActor } from '../../../apps/api/src/review/index.js';
 import { ContextResolvers, runSchedulerTick } from '../../../apps/api/src/scheduling/index.js';
 import {
   PrismaSourceRecordStore,
@@ -31,7 +35,6 @@ import {
 } from '../../../apps/api/src/sources/index.js';
 import { InMemoryObjectStore } from '../../../apps/api/src/storage/index.js';
 import {
-  WORKER_PROTOCOL_VERSION,
   claimWorkerJob,
   completeWorkerJob,
   createPairingCode,
@@ -60,35 +63,60 @@ let counter = 0;
 
 const fakeX = new FakeXServer();
 let xPublisher: XPublisher;
-const logger = pino({ level: 'silent' }, new Readable({ read() {} }) as unknown as NodeJS.WritableStream);
+const logger = pino(
+  { level: 'silent' },
+  new Readable({ read() {} }) as unknown as NodeJS.WritableStream,
+);
 const alice: ReviewActor = { userId: 'rev-rec-1', role: 'reviewer' };
 
 async function makeSourceFetch() {
   const portraitA = new Uint8Array(
-    await sharp(await syntheticPhoto(1600, 1200, 'jpeg')).jpeg({ quality: 92 }).toBuffer(),
+    await sharp(await syntheticPhoto(1600, 1200, 'jpeg'))
+      .jpeg({ quality: 92 })
+      .toBuffer(),
   );
   const portraitB = new Uint8Array(
-    await sharp(await syntheticPhoto(1600, 1200, 'jpeg')).jpeg({ quality: 92 }).toBuffer(),
+    await sharp(await syntheticPhoto(1600, 1200, 'jpeg'))
+      .jpeg({ quality: 92 })
+      .toBuffer(),
   );
   const fetchImpl: typeof fetch = async (input) => {
-    const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    const url =
+      typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
     if (url.includes('broadcast/XtrsoyoQ')) {
       if (url.endsWith('.pgn')) {
         return new Response(
-          `[Event "World Championship 2026"]\n[Site "Singapore"]\n[Round "7"]\n[White "Gukesh D"]\n[Black "Sindarov J"]\n[Result "1-0"]\n\n1. e4 e5 1-0\n`,
+          `[Event "World Championship 2026"]\n[Site "https://lichess.org/broadcast/wcc-2026/R7/mapcPrAc"]\n[GameURL "https://lichess.org/broadcast/wcc-2026/R7/mapcPrAc"]\n[Round "7"]\n[White "Gukesh D"]\n[Black "Sindarov J"]\n[Result "1-0"]\n\n1. e4 e5 1-0\n`,
           { status: 200, headers: { 'content-type': 'application/x-chess-pgn' } },
         );
       }
       return new Response(
         JSON.stringify({
-          tour: { id: 'XtrsoyoQ', name: 'WCC 2026', dates: [Date.now() - 86400_000, Date.now() + 86400_000] },
-          rounds: [{ id: 'R7', name: 'Round 7', finished: true, startsAt: Date.now() - 3600_000, finishedAt: Date.now() - 1800_000 }],
+          tour: {
+            id: 'XtrsoyoQ',
+            name: 'WCC 2026',
+            url: 'https://lichess.org/broadcast/wcc-2026/XtrsoyoQ',
+            dates: [Date.now() - 86400_000, Date.now() + 86400_000],
+            info: { location: 'Singapore', format: '14-game match' },
+          },
+          rounds: [
+            {
+              id: 'R7',
+              name: 'Round 7',
+              url: 'https://lichess.org/broadcast/wcc-2026/R7',
+              finished: true,
+              startsAt: Date.now() - 3600_000,
+              finishedAt: Date.now() - 1800_000,
+            },
+          ],
         }),
         { status: 200, headers: { 'content-type': 'application/json' } },
       );
     }
-    if (url.includes('Gukesh.jpg')) return new Response(portraitA, { status: 200, headers: { 'content-type': 'image/jpeg' } });
-    if (url.includes('Sindarov.jpg')) return new Response(portraitB, { status: 200, headers: { 'content-type': 'image/jpeg' } });
+    if (url.includes('Gukesh.jpg'))
+      return new Response(portraitA, { status: 200, headers: { 'content-type': 'image/jpeg' } });
+    if (url.includes('Sindarov.jpg'))
+      return new Response(portraitB, { status: 200, headers: { 'content-type': 'image/jpeg' } });
     return new Response('{}', { status: 404 });
   };
   return { fetchImpl, portraitA, portraitB };
@@ -137,6 +165,7 @@ async function seedChampEvent() {
       post_type_id: '1.1',
       title: `WCC Recovery ${n}`,
       official_url: 'https://fide.com/wcc',
+      venue: 'Singapore',
       scheduled_start: new Date('2026-11-18T10:00:00Z'),
       scheduled_end: new Date('2026-12-10T10:00:00Z'),
       total_games: 14,
@@ -157,9 +186,12 @@ async function seedChampEvent() {
       state: 'confirmed',
       result: '1-0',
       white_player: 'a',
+      d3_game_id: 'mapcPrAc',
+      d3_round_id: 'R7',
+      round_label: '7',
       confirmed_at: new Date(),
       confirmed_by: 'test',
-      confirmation_basis: 'official_attested',
+      confirmation_basis: 'official_entry',
     },
   });
   const [opp] = await rows<{ id: string }>(
@@ -171,7 +203,7 @@ async function seedChampEvent() {
       `test:rec-opp:${n}`,
       JSON.stringify({
         eventRefs: { D1: cycleKey, D3: 'XtrsoyoQ' },
-        gameRef: { sourceId: 'D3', externalId: `round-7-${n}` },
+        gameRef: { sourceId: 'D3', externalId: 'mapcPrAc' },
       }),
     ],
   );
@@ -241,7 +273,7 @@ afterAll(async () => {
 describe('[AC-13] Crash recovery across all 7 steps, downtime, DB rollback & lease reaping', () => {
   it('recovers cleanly from a crash after each workflow step and post-send publish crash with zero duplicates', async () => {
     fakeX.reset();
-    const clock = createClock(new Date());
+    const clock = createClock(new Date(Date.now() + 5000));
     const { opportunityId } = await seedChampEvent();
 
     const stepKinds = [
@@ -255,7 +287,10 @@ describe('[AC-13] Crash recovery across all 7 steps, downtime, DB rollback & lea
     const crashedOnce = new Set<string>();
     const wfCrashDeps = await buildWfDeps(clock, {
       onStep: (stage, job) => {
-        if (stage === 'after_execute' && stepKinds.includes(job.kind as (typeof stepKinds)[number])) {
+        if (
+          stage === 'after_execute' &&
+          stepKinds.includes(job.kind as (typeof stepKinds)[number])
+        ) {
           if (!crashedOnce.has(job.kind)) {
             crashedOnce.add(job.kind);
             throw new SimulatedCrash(`crash after ${job.kind}`);
@@ -272,12 +307,14 @@ describe('[AC-13] Crash recovery across all 7 steps, downtime, DB rollback & lea
       } catch (err) {
         if (err instanceof SimulatedCrash) {
           // Simulate restart after lease timeout
-          clock.advanceSeconds(90);
+          clock.advance({ seconds: 90 });
           continue;
         }
         throw err;
       }
-      const opp = await prisma.post_opportunities.findUniqueOrThrow({ where: { id: opportunityId } });
+      const opp = await prisma.post_opportunities.findUniqueOrThrow({
+        where: { id: opportunityId },
+      });
       if (opp.status === 'awaiting_review') break;
     }
 
@@ -327,7 +364,7 @@ describe('[AC-13] Crash recovery across all 7 steps, downtime, DB rollback & lea
     );
 
     // Fresh publisher after stale timeout recovers publishing -> uncertain -> reconciles -> published without duplicate create.
-    clock.advanceSeconds(baseEnv.X_PUBLISH_TIMEOUT_SECONDS * 2 + 120);
+    clock.advance({ seconds: baseEnv.X_PUBLISH_TIMEOUT_SECONDS * 2 + 120 });
     const freshPubDeps: PublishDeps = {
       db: prisma,
       store,
@@ -357,32 +394,33 @@ describe('[AC-13] Crash recovery across all 7 steps, downtime, DB rollback & lea
       pgc,
       `insert into smb.post_types (id, name, enabled) values ('98.1', 'Recovery Schedule', true) returning id`,
     );
+    const baseCfg = loadConfigSet().configs[0]!.config;
     const cfg = await prisma.post_configs.create({
       data: {
         post_type_id: pt!.id,
         version: 1,
         is_active: true,
         config_json: {
-          schemaVersion: 1,
+          ...baseCfg,
           id: '98.1',
           name: 'Recovery Schedule',
           enabled: true,
           timezone: 'UTC',
-          schedule: {
-            kind: 'daily',
-            times: ['08:00'],
-            staleAfterMinutes: 300,
-          },
+          schedule: [{ kind: 'daily', time: '08:00' }],
           dedupeKeyTemplate: '{postType}:{slot}',
           channels: ['x'],
           priority: 50,
-          notAfterMinutes: 240,
-          contentRules: { tone: 'neutral', structure: 'short', restrictions: [] },
-          researchRules: { requiredSources: ['D1'], requiredFacts: [], optionalFacts: [] },
-          imageRules: { need: 'none', maxPhotos: 0 },
-          retryPolicy: { maxAttempts: 3, backoffSeconds: 60, backoffMultiplier: 2 },
+          phases: [],
+          retryPolicy: {
+            maxAttempts: 3,
+            backoffSeconds: 60,
+            backoffMultiplier: 2,
+            staleAfterMinutes: 5000,
+          },
         },
-        config_hash: 'e'.repeat(64),
+        origin: 'file',
+        file_hash: 'e'.repeat(64),
+        content_hash: 'e'.repeat(64),
       },
     });
     expect(cfg.id).toBeTruthy();
@@ -390,11 +428,11 @@ describe('[AC-13] Crash recovery across all 7 steps, downtime, DB rollback & lea
     try {
       const resolvers = new ContextResolvers();
       // Anchor at start (0 missed initially)
-      await runSchedulerTick({ db: prisma, resolvers, logger, now: () => clock.now() });
+      await runSchedulerTick({ db: prisma, resolvers, logger }, { now: clock.now() });
 
       // Simulate 3 days of downtime -> only 1 latest daily slot fires (previous 2 logged as missed_coalesced)
-      clock.advanceHours(72);
-      await runSchedulerTick({ db: prisma, resolvers, logger, now: () => clock.now() });
+      clock.advance({ hours: 72 });
+      await runSchedulerTick({ db: prisma, resolvers, logger }, { now: clock.now() });
       const opened = await prisma.post_opportunities.findMany({ where: { post_type_id: '98.1' } });
       expect(opened).toHaveLength(1);
       const coalesced = await rows(
@@ -436,22 +474,29 @@ describe('[AC-13] Crash recovery across all 7 steps, downtime, DB rollback & lea
   });
 
   it('reaps expired worker leases, rejects late worker completion with lease_lost (409), and recovers dead jobs on admin retry', async () => {
-    const clock = createClock(new Date());
+    const clock = createClock(new Date(Date.now() + 5000));
     const { opportunityId } = await seedChampEvent();
-    const env = loadEnv({ NODE_ENV: 'test', SMB_PUBLISH_MODE: 'dry_run', SMB_WORKER_LEASE_SECONDS: '30' });
+    const env = loadEnv({
+      NODE_ENV: 'test',
+      SMB_PUBLISH_MODE: 'dry_run',
+      SMB_WORKER_LEASE_SECONDS: '60',
+    });
     const wfDeps = await buildWfDeps(clock, { provider: undefined });
 
     await advanceOpportunity(wfDeps, opportunityId);
     // Run server lane only until generating + candidates_generate is queued
     await runAvailableJobs({ ...wfDeps, provider: undefined }, { budget: 10 });
     await advanceOpportunity(wfDeps, opportunityId);
-    const { job } = await enqueueJob(prisma, {
-      kind: 'candidates_generate',
-      opportunityId,
-      idempotencyKey: `rec-lease:${opportunityId}`,
-      maxAttempts: 2,
-      payload: { opportunityId },
-    });
+    await pgc.query(
+      "update smb.jobs set max_attempts = 2 where opportunity_id = $1 and kind = 'candidates_generate' and status = 'queued'",
+      [opportunityId],
+    );
+    const [jobRow] = await rows<{ id: string }>(
+      pgc,
+      "select id from smb.jobs where opportunity_id = $1 and kind = 'candidates_generate' order by created_at desc limit 1",
+      [opportunityId],
+    );
+    const job = { id: jobRow!.id };
 
     const code1 = await createPairingCode(prisma, { createdBy: 'adm' }, clock.now());
     const p1 = await pairWorker(
@@ -475,14 +520,18 @@ describe('[AC-13] Crash recovery across all 7 steps, downtime, DB rollback & lea
     const c1 = await claimWorkerJob(
       { db: prisma, workflow: wfDeps, env, logger, now: () => clock.now() },
       w1,
-      { protocolVersion: WORKER_PROTOCOL_VERSION, workerVersion: '0.1.0', promptVersions: promptVersions() },
+      {
+        protocolVersion: WORKER_PROTOCOL_VERSION,
+        workerVersion: '0.1.0',
+        promptVersions: promptVersions(),
+      },
       clock.now(),
     );
     expect(c1?.kind).toBe('candidates_generate');
     if (c1?.kind !== 'candidates_generate') throw new Error('expected candidates_generate');
 
     // Lease expires -> workflow tick reaps attempt 1 back to queued -> Worker 2 claims attempt 2 and dies too -> dead
-    clock.advanceSeconds(60);
+    clock.advance({ seconds: 75 });
     await runWorkflowTick(wfDeps);
 
     const lateResult = await runGeneration(new StubProvider(), c1.input);
@@ -499,12 +548,16 @@ describe('[AC-13] Crash recovery across all 7 steps, downtime, DB rollback & lea
     const c2 = await claimWorkerJob(
       { db: prisma, workflow: wfDeps, env, logger, now: () => clock.now() },
       w2,
-      { protocolVersion: WORKER_PROTOCOL_VERSION, workerVersion: '0.1.0', promptVersions: promptVersions() },
+      {
+        protocolVersion: WORKER_PROTOCOL_VERSION,
+        workerVersion: '0.1.0',
+        promptVersions: promptVersions(),
+      },
       clock.now(),
     );
     expect(c2?.attempt).toBe(2);
 
-    clock.advanceSeconds(60);
+    clock.advance({ seconds: 75 });
     await runWorkflowTick(wfDeps);
 
     const deadRow = await prisma.jobs.findUniqueOrThrow({ where: { id: job.id } });

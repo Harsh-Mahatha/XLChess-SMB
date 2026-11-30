@@ -150,7 +150,10 @@ async function snapshotCounts() {
     pgc,
     'select count(*) n from smb.post_opportunities',
   );
-  const [championships] = await rows<{ n: string }>(pgc, 'select count(*) n from smb.championships');
+  const [championships] = await rows<{ n: string }>(
+    pgc,
+    'select count(*) n from smb.championship_cycles',
+  );
   const [workers] = await rows<{ n: string }>(pgc, 'select count(*) n from smb.workers');
   const [rates] = await rows<{ n: string }>(pgc, 'select count(*) n from smb.cost_rates');
   return {

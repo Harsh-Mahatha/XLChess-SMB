@@ -45,7 +45,10 @@ const ImageInfoFixture = z.object({
             width: z.number().int().positive(),
             height: z.number().int().positive(),
             mime: z.string(),
-            extmetadata: z.record(z.string(), z.object({ value: z.unknown().optional() }).passthrough()),
+            extmetadata: z.record(
+              z.string(),
+              z.object({ value: z.unknown().optional() }).passthrough(),
+            ),
           }),
         ),
       }),
@@ -153,7 +156,11 @@ function checkLichess(): void {
 
 function checkWikimedia(): void {
   checkReadme('wikimedia');
-  for (const name of ['accepted-licences.json', 'rejected-licences.json', 'missing-attribution.json']) {
+  for (const name of [
+    'accepted-licences.json',
+    'rejected-licences.json',
+    'missing-attribution.json',
+  ]) {
     const parsed = ImageInfoFixture.parse(
       JSON.parse(readFileSync(join(ROOT, 'wikimedia', name), 'utf8')),
     );
@@ -169,13 +176,15 @@ function checkWikimedia(): void {
         width: info.width,
         height: info.height,
         match: 'search',
-        subject: { role: 'generic', name: 'Test' },
+        subject: { role: 'generic', keywords: 'Test' },
         evidence: {
           sourceId: 'I1',
           sourceName: 'Wikimedia Commons',
           originalUrl: info.url,
           sourcePageUrl: info.descriptionurl,
           licenceShortName: String(info.extmetadata.LicenseShortName?.value ?? ''),
+          restrictions: [],
+          nonFree: false,
           raw: { extmetadata: info.extmetadata },
         },
       });

@@ -102,7 +102,7 @@ describe('[AC-10][AC-13] E2E Uncertain Publish & Manual Resolution', () => {
         data: { retry_after: new Date(h.clock.now().getTime() - 1000) },
       });
       await publishDue(h.makePublishDeps());
-      h.clock.advanceMinutes(15);
+      h.clock.advance({ minutes: 15 });
     }
 
     const healthBefore = await request(h.app)

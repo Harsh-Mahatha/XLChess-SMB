@@ -152,7 +152,7 @@ describe('[AC-07] Image integrity with synthetic World Championship reference as
 
     const rChanged = await renderGraphic(deps, {
       ...req,
-      data: { ...req.data, texts: { ...req.data.texts, result: '1-0' } },
+      data: { ...req.data, texts: { ...req.data.texts, result: '0-1' } },
     });
     expect(rChanged.renderKey).not.toBe(r1.renderKey);
 

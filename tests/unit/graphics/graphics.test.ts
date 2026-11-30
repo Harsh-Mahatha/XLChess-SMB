@@ -253,14 +253,24 @@ describe('template manifests', () => {
 
   it('[AC-08] handles long/accented/RTL names, multi-line wrapping, half-point score ½-½, missing flags, text_overflow, missing font, and pixel dimensions', () => {
     // Accented & RTL names wrap within box bounds
-    const accented = fitText('Nepomniachtchi / Alireza Firouzja', box({ w: 320, maxLines: 2 }), style('body'), 'player');
+    const accented = fitText(
+      'Nepomniachtchi / Alireza Firouzja',
+      box({ w: 320, maxLines: 2 }),
+      style('body'),
+      'player',
+    );
     expect(accented.lines.length).toBeLessThanOrEqual(2);
 
     const rtl = fitText('أمير علي', box({ w: 300, maxLines: 1 }), style('body'), 'player');
     expect(rtl.lines).toEqual(['أمير علي']);
 
     // Score "½-½" fits
-    const halfScore = fitText('½-½', box({ w: 148, h: 70, maxLines: 1 }), style('display'), 'result');
+    const halfScore = fitText(
+      '½-½',
+      box({ w: 148, h: 70, maxLines: 1 }),
+      style('display'),
+      'result',
+    );
     expect(halfScore.lines).toEqual(['½-½']);
 
     // Text overflow throws GraphicError('text_overflow', ...)
@@ -278,6 +288,7 @@ describe('template manifests', () => {
     }
 
     // Missing font rejected by TemplateManifest
+    const bad = (els: unknown[]) => TemplateManifest.safeParse(base(els)).success;
     expect(bad([{ ...text, font: 'nonexistent-font' }])).toBe(false);
 
     // Channel pixel dimensions in templates
