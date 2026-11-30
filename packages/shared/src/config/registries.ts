@@ -3,7 +3,14 @@ import { Channel } from '../domain/index.js';
 import { IMAGE_ROLES } from '../images/types.js';
 
 /** What a data source adapter can be asked for. Mirrors the ChessDataSource methods. */
-export const SourceCapability = z.enum(['events', 'players', 'games', 'news']);
+export const SourceCapability = z.enum([
+  'events',
+  'players',
+  'games',
+  'news',
+  'puzzles',
+  'entries',
+]);
 export type SourceCapability = z.infer<typeof SourceCapability>;
 
 /** Reliability hierarchy from the development guide (2.3 Source reliability), most to least trusted. */

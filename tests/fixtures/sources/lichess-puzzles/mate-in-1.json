@@ -1,0 +1,26 @@
+{
+  "game": {
+    "id": "grDbvB0y",
+    "perf": {
+      "key": "rapid",
+      "name": "Rapid"
+    },
+    "rated": true
+  },
+  "puzzle": {
+    "id": "G86E4",
+    "rating": 1261,
+    "plays": 1080,
+    "solution": [
+      "h6h7"
+    ],
+    "themes": [
+      "mateIn1",
+      "oneMove",
+      "endgame"
+    ],
+    "fen": "7k/pp3p1p/4bPrQ/3p4/3P2PR/3q3P/P5BK/8 w - - 1 1",
+    "lastMove": "g8g6",
+    "initialPly": 65
+  }
+}

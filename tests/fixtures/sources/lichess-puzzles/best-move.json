@@ -1,0 +1,29 @@
+{
+  "game": {
+    "id": "CGUelO16",
+    "perf": {
+      "key": "rapid",
+      "name": "Rapid"
+    },
+    "rated": true
+  },
+  "puzzle": {
+    "id": "jaRXR",
+    "rating": 1375,
+    "plays": 2007,
+    "solution": [
+      "f4f3",
+      "e2f3",
+      "e5f3"
+    ],
+    "themes": [
+      "endgame",
+      "short",
+      "advantage",
+      "fork"
+    ],
+    "fen": "8/pkp4p/1P1p4/3Pn3/1B3p1q/2P5/2P1QPKP/R7 b - - 0 1",
+    "lastMove": "g1g2",
+    "initialPly": 46
+  }
+}

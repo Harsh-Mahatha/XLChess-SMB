@@ -51,6 +51,8 @@ export const ChessEvent = z
     format: z.string().optional(),
     timeControl: z.string().optional(),
     website: z.string().url().optional(),
+    /** Provider's own rating of the event's importance (Lichess: 3 normal, 4 high, 5 best). */
+    tier: z.number().int().min(1).max(10).optional(),
     rounds: z.array(ChessRound),
   })
   .strict();
@@ -117,12 +119,47 @@ export const ChessNews = z
   .strict();
 export type ChessNews = z.infer<typeof ChessNews>;
 
+/**
+ * A chess puzzle. `fen` is the position the solver starts from (solver to move) and `solution` is the full
+ * line in UCI, solver's move first. Nothing about the game the puzzle was taken from is kept: no players, no
+ * usernames, no PGN.
+ */
+export const ChessPuzzle = z
+  .object({
+    sourceId: z.string(),
+    externalId: z.string().min(1),
+    url: z.string().url(),
+    fen: z.string().min(10),
+    solution: z.array(z.string().regex(/^[a-h][1-8][a-h][1-8][qrbn]?$/)).min(1),
+    themes: z.array(z.string().min(1)),
+    rating: z.number().int().positive(),
+  })
+  .strict();
+export type ChessPuzzle = z.infer<typeof ChessPuzzle>;
+
+/** An item an administrator entered and attested (for example an XLChess release). Official by definition. */
+export const OperatorEntry = z
+  .object({
+    sourceId: z.string(),
+    externalId: z.string().min(1),
+    stream: z.string().min(1),
+    title: z.string().min(1).max(200),
+    summary: z.string().min(1).max(1500),
+    version: z.string().max(40).optional(),
+    url: z.string().url(),
+    releasedAt: IsoDateTime,
+  })
+  .strict();
+export type OperatorEntry = z.infer<typeof OperatorEntry>;
+
 /** Schema for each capability's item type, used to validate adapter output at the gateway. */
 export const CAPABILITY_SCHEMAS = {
   events: ChessEvent,
   players: ChessPlayer,
   games: ChessGame,
   news: ChessNews,
+  puzzles: ChessPuzzle,
+  entries: OperatorEntry,
 } as const satisfies Record<SourceCapability, z.ZodTypeAny>;
 
 export interface CapabilityItem {
@@ -130,6 +167,8 @@ export interface CapabilityItem {
   players: ChessPlayer;
   games: ChessGame;
   news: ChessNews;
+  puzzles: ChessPuzzle;
+  entries: OperatorEntry;
 }
 
 export const EventQuery = z
@@ -174,11 +213,37 @@ export const NewsQuery = z
   .strict();
 export type NewsQuery = z.input<typeof NewsQuery>;
 
+export const PuzzleQuery = z
+  .object({
+    /** One puzzle by its Lichess id. */
+    externalId: z.string().min(1).optional(),
+    /** A random puzzle with this theme (for example "mateIn2"). */
+    theme: z.string().min(1).optional(),
+    /** Today's daily puzzle. */
+    daily: z.boolean().optional(),
+  })
+  .strict()
+  .refine((q) => [q.externalId, q.theme, q.daily].filter((v) => v !== undefined).length === 1, {
+    message: 'give exactly one of externalId, theme or daily',
+  });
+export type PuzzleQuery = z.input<typeof PuzzleQuery>;
+
+export const EntryQuery = z
+  .object({
+    externalId: z.string().min(1).optional(),
+    stream: z.string().min(1).optional(),
+    limit: z.number().int().min(1).max(50).default(10),
+  })
+  .strict();
+export type EntryQuery = z.input<typeof EntryQuery>;
+
 export interface CapabilityQuery {
   events: EventQuery;
   players: PlayerQuery;
   games: GameQuery;
   news: NewsQuery;
+  puzzles: PuzzleQuery;
+  entries: EntryQuery;
 }
 
 export const CAPABILITY_QUERY_SCHEMAS = {
@@ -186,6 +251,8 @@ export const CAPABILITY_QUERY_SCHEMAS = {
   players: PlayerQuery,
   games: GameQuery,
   news: NewsQuery,
+  puzzles: PuzzleQuery,
+  entries: EntryQuery,
 } as const;
 
 /** A normalised item together with the evidence it was built from. */

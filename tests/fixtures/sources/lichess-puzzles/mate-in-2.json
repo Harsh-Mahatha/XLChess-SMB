@@ -1,0 +1,30 @@
+{
+  "game": {
+    "id": "mvUcL3CR",
+    "perf": {
+      "key": "rapid",
+      "name": "Rapid"
+    },
+    "rated": true
+  },
+  "puzzle": {
+    "id": "hNlnG",
+    "rating": 1284,
+    "plays": 4003,
+    "solution": [
+      "g4f5",
+      "g7g6",
+      "e8h8"
+    ],
+    "themes": [
+      "mateIn2",
+      "middlegame",
+      "short",
+      "operaMate",
+      "pin"
+    ],
+    "fen": "4R3/3n1prk/1p5p/2np4/5PBq/3P3P/1BP3P1/6K1 w - - 0 1",
+    "lastMove": "g6g7",
+    "initialPly": 75
+  }
+}

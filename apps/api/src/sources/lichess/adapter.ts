@@ -29,6 +29,7 @@ const LichessBroadcast = z
         name: z.string().min(1),
         url: z.string().url(),
         dates: z.array(Millis).optional(),
+        tier: z.number().int().optional(),
         info: z
           .object({
             format: z.string().optional(),
@@ -91,6 +92,7 @@ export function normaliseBroadcast(b: LichessBroadcast): ChessEvent {
     format: tour.info?.format,
     timeControl: tour.info?.tc,
     website: validUrl(tour.info?.website),
+    tier: tour.tier !== undefined && tour.tier >= 1 && tour.tier <= 10 ? tour.tier : undefined,
     rounds,
   };
 }

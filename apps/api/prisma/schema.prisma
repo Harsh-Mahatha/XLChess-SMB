@@ -947,6 +947,40 @@ model workers {
   @@schema("smb")
 }
 
+/// Prices behind the cost figures. Append-only: a change is a new row.
+model cost_rates {
+  id                  String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  effective_from      DateTime @unique @db.Date
+  currency            String   @default("USD")
+  gpu_watts           Decimal  @default(0) @db.Decimal
+  electricity_per_kwh Decimal  @default(0) @db.Decimal
+  server_monthly      Decimal  @default(0) @db.Decimal
+  x_api_monthly       Decimal  @default(0) @db.Decimal
+  reviewer_hourly     Decimal  @default(0) @db.Decimal
+  reason              String   @default("")
+  created_by          String   @default("system")
+  created_at          DateTime @default(now()) @db.Timestamptz(6)
+
+  @@schema("smb")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model operator_entries {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  stream      String
+  title       String
+  summary     String
+  version     String?
+  url         String
+  released_at DateTime @db.Timestamptz(6)
+  attested_by String
+  attested_at DateTime @default(now()) @db.Timestamptz(6)
+  created_at  DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([stream, released_at], map: "operator_entries_stream")
+  @@schema("smb")
+}
+
 enum asset_kind {
   original
   derived
@@ -1047,23 +1081,6 @@ enum review_action_type {
   request_research
   comment
   revise
-
-  @@schema("smb")
-}
-
-/// Prices behind the cost figures. Append-only: a change is a new row.
-model cost_rates {
-  id                  String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  effective_from      DateTime @unique @db.Date
-  currency            String   @default("USD")
-  gpu_watts           Decimal  @default(0) @db.Decimal
-  electricity_per_kwh Decimal  @default(0) @db.Decimal
-  server_monthly      Decimal  @default(0) @db.Decimal
-  x_api_monthly       Decimal  @default(0) @db.Decimal
-  reviewer_hourly     Decimal  @default(0) @db.Decimal
-  reason              String   @default("")
-  created_by          String   @default("system")
-  created_at          DateTime @default(now()) @db.Timestamptz(6)
 
   @@schema("smb")
 }

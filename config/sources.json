@@ -151,6 +151,68 @@
       }
     },
     {
+      "id": "D6",
+      "kind": "data",
+      "name": "Lichess Puzzles",
+      "enabled": true,
+      "reliability": "structured_feed",
+      "access": {
+        "method": "api",
+        "baseUrl": "https://lichess.org/api/",
+        "auth": "none",
+        "termsUrl": "https://lichess.org/terms-of-service"
+      },
+      "policy": {
+        "status": "approved",
+        "verifiedAt": "2026-11-30",
+        "automatedRetrieval": true,
+        "attributionRequired": false,
+        "notes": "Public documented API, no token needed for puzzle/next, puzzle/{id} and puzzle/daily (checked 2026-11-30). The puzzle database is released under CC0. Lichess asks for one request at a time and a pause of at least a minute after HTTP 429. SMB keeps only the position, the solution, the themes and the rating: the players of the source game are never stored or shown. See docs/sources/D6-lichess-puzzles.md."
+      },
+      "capabilities": ["puzzles"],
+      "limits": {
+        "maxConcurrent": 1,
+        "minIntervalMs": 1000,
+        "rateLimitBackoffMs": 60000,
+        "timeoutMs": 30000,
+        "maxRetries": 2,
+        "cacheTtlSeconds": {
+          "puzzles": 0
+        }
+      }
+    },
+    {
+      "id": "D7",
+      "kind": "data",
+      "name": "XLChess official updates",
+      "enabled": true,
+      "reliability": "official",
+      "access": {
+        "method": "manual",
+        "baseUrl": "https://xlchess.org/",
+        "auth": "none",
+        "termsUrl": "https://xlchess.org/"
+      },
+      "policy": {
+        "status": "approved",
+        "verifiedAt": "2026-11-30",
+        "automatedRetrieval": true,
+        "attributionRequired": false,
+        "notes": "Operator-attested record. An administrator enters each update (title, summary, official link, release date) in SMB; SMB never scrapes XLChess. automatedRetrieval means the adapter may read SMB's own entries."
+      },
+      "capabilities": ["entries"],
+      "limits": {
+        "maxConcurrent": 1,
+        "minIntervalMs": 1000,
+        "rateLimitBackoffMs": 60000,
+        "timeoutMs": 30000,
+        "maxRetries": 2,
+        "cacheTtlSeconds": {
+          "entries": 0
+        }
+      }
+    },
+    {
       "id": "I1",
       "kind": "image",
       "name": "Wikimedia Commons",
