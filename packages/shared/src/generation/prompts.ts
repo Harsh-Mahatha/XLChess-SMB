@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { z } from 'zod';
 import type { AiMessage, AiSettings, AiTask } from '../ai/provider.js';
-import { dataBlock, feedbackBlock } from './brief.js';
+import { HIDDEN_FROM_MODEL, dataBlock, feedbackBlock } from './brief.js';
 import {
   APPROACHES,
   CandidateDraft,
@@ -136,12 +136,14 @@ function messages(spec: PromptSpec, parts: string[]): AiMessage[] {
 }
 
 const factsForPrompt = (input: GenerationInput) =>
-  input.facts.map((f) => ({
-    key: f.key,
-    statement: f.statement,
-    value: f.value,
-    verification: f.verification,
-  }));
+  input.facts
+    .filter((f) => !HIDDEN_FROM_MODEL.has(f.key))
+    .map((f) => ({
+      key: f.key,
+      statement: f.statement,
+      value: f.value,
+      verification: f.verification,
+    }));
 
 const task = <T>(
   name: StageName | 'revise',

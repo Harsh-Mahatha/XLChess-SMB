@@ -267,6 +267,38 @@ function textIssues(field: string, text: string, ctx: TextContext): ValidationIs
   return issues;
 }
 
+// ---------------------------------------------------------------------------------------------
+// Puzzle answers (module 1.22)
+// ---------------------------------------------------------------------------------------------
+
+const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** Every move of the solution, in SAN and UCI, without check or mate marks. Empty when the post is not a puzzle. */
+export function solutionTokens(facts: BriefFact[]): string[] {
+  const fact = facts.find((f) => f.key === 'puzzle.solution');
+  const v =
+    fact?.value && typeof fact.value === 'object' ? (fact.value as Record<string, unknown>) : {};
+  const moves = [...(Array.isArray(v.san) ? v.san : []), ...(Array.isArray(v.uci) ? v.uci : [])];
+  return [...new Set(moves.map((m) => String(m).replace(/[+#!?]+$/, '')).filter(Boolean))];
+}
+
+/** A puzzle post asks the question. Any move of the answer in any text gives it away. */
+function solutionIssues(field: string, text: string, tokens: string[]): ValidationIssue[] {
+  for (const t of tokens) {
+    if (new RegExp(`(?<![A-Za-z0-9])${escapeRe(t)}(?![A-Za-z0-9])`).test(text)) {
+      return [
+        issue(
+          'solution_revealed',
+          'error',
+          field,
+          `gives away the answer: the text contains the move "${t}"`,
+        ),
+      ];
+    }
+  }
+  return [];
+}
+
 function contextFor(
   input: GenerationInput,
   claimKeys: string[],
@@ -303,7 +335,8 @@ export interface OtherCandidate {
   draft: CandidateDraft;
 }
 
-const MARKDOWN_RE = /\*\*[^*\n]+\*\*|__[^_\n]+__|\[[^\]\n]+\]\(https?:\/\/[^)\s]+\)|`[^`\n]+`|^#{1,6}\s+\S/m;
+const MARKDOWN_RE =
+  /\*\*[^*\n]+\*\*|__[^_\n]+__|\[[^\]\n]+\]\(https?:\/\/[^)\s]+\)|`[^`\n]+`|^#{1,6}\s+\S/m;
 const MARKDOWN_CHANNELS = new Set(['discord']);
 
 export function hasUnsupportedMarkdown(channel: string, text: string): boolean {
@@ -349,6 +382,16 @@ export function validateCandidate(
     ]),
   ];
   for (const [field, text] of fields) issues.push(...textIssues(field, text, ctx));
+
+  const answer = solutionTokens(input.facts);
+  if (answer.length > 0) {
+    if (draft.claimKeys.includes('puzzle.solution')) {
+      issues.push(
+        issue('solution_cited', 'error', 'claimKeys', 'a puzzle post must not cite the solution'),
+      );
+    }
+    for (const [field, text] of fields) issues.push(...solutionIssues(field, text, answer));
+  }
 
   for (const spec of input.channels) {
     const text = draft.channelTexts[spec.id];
@@ -437,6 +480,13 @@ export function validateVisualPlan(
   issues.push(...textIssues('altText', plan.altText, ctx));
   for (const [i, line] of plan.composition.entries()) {
     issues.push(...textIssues(`composition.${i}`, line, ctx).filter((x) => x.severity === 'error'));
+  }
+  const answer = solutionTokens(input.facts);
+  if (answer.length > 0) {
+    issues.push(...solutionIssues('altText', plan.altText, answer));
+    for (const [i, line] of plan.composition.entries()) {
+      issues.push(...solutionIssues(`composition.${i}`, line, answer));
+    }
   }
   return result(issues);
 }

@@ -67,6 +67,26 @@ export function crossValidate(set: ConfigSet): string[] {
       if (!channels.has(id)) issues.push(at(`unknown channel ${id}`));
     }
 
+    // The subject kind needs a listed source that can really supply it (an unapproved source has no capabilities).
+    if (cfg.subject && cfg.enabled) {
+      const needs = { broadcast: 'events', puzzle: 'puzzles', operator_entry: 'entries' } as const;
+      const kind = cfg.subject.kind;
+      if (kind === 'championship') {
+        if (!cfg.sources.includes('D1')) issues.push(at('subject "championship" needs source D1'));
+      } else {
+        const cap = needs[kind];
+        const ok = cfg.sources.some((id) => {
+          const s = sources.get(id);
+          return s?.kind === 'data' && s.enabled && s.capabilities.includes(cap);
+        });
+        if (!ok) {
+          issues.push(
+            at(`subject "${kind}" needs a listed, enabled source with the "${cap}" capability`),
+          );
+        }
+      }
+    }
+
     const story = cfg.storySelection;
     for (const id of story?.angles ?? []) {
       if (!isKnownAngle(id)) issues.push(at(`storySelection.angles: unknown angle "${id}"`));

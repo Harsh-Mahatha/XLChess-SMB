@@ -145,6 +145,29 @@ export type Phase = z.infer<typeof Phase>;
 // Post-type config
 // ---------------------------------------------------------------------------------------------
 
+/**
+ * What a post type is about and how the scheduler finds it (module 1.22). One kind per post type; the resolver for
+ * the kind picks a subject each time the schedule fires, or holds with `no_subject` when there is nothing to post.
+ */
+export const PostTypeSubject = z.discriminatedUnion('kind', [
+  /** The World Championship record (module 1.15). */
+  z.object({ kind: z.literal('championship') }).strict(),
+  /** An upcoming Lichess broadcast. `nameIncludes` empty means any broadcast at or above `minTier`. */
+  z
+    .object({
+      kind: z.literal('broadcast'),
+      nameIncludes: z.array(nonEmpty).default([]),
+      minTier: z.number().int().min(1).max(10).default(4),
+      leadDays: z.number().int().min(1).max(120).default(30),
+    })
+    .strict(),
+  /** A random Lichess puzzle with one of the themes. */
+  z.object({ kind: z.literal('puzzle'), themes: z.array(nonEmpty).min(1) }).strict(),
+  /** The oldest operator entry in a stream that nobody has posted about. */
+  z.object({ kind: z.literal('operator_entry'), stream: nonEmpty }).strict(),
+]);
+export type PostTypeSubject = z.infer<typeof PostTypeSubject>;
+
 export const PostTypeConfig = z
   .object({
     schemaVersion: z.literal(CONFIG_SCHEMA_VERSION),
@@ -164,6 +187,8 @@ export const PostTypeConfig = z
     /** Lower runs first (same scale as jobs.priority). */
     priority: z.number().int().min(1).max(1000),
     deduplication: Deduplication,
+    /** How the scheduler finds what each post is about. Omitted for post types that supply their own resolver. */
+    subject: PostTypeSubject.optional(),
     /** Optional tuning of story selection (module 1.6). Defaults apply when omitted. */
     storySelection: StorySelection.optional(),
     retryPolicy: RetryPolicy,

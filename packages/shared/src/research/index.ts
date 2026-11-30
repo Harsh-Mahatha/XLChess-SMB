@@ -75,6 +75,59 @@ export const FACT_CATALOGUE = {
     computed: false,
     minVerification: 'verified',
   },
+  // Puzzles (module 1.22). The position and every move of the solution are replayed with chess.js before a claim exists.
+  'puzzle.position': {
+    description: 'Starting position of the puzzle (FEN) and the side to move',
+    computed: true,
+    minVerification: 'single_source',
+  },
+  'puzzle.solution': {
+    description: 'The full solution line. For the reviewer only: never shown in the post',
+    computed: true,
+    minVerification: 'single_source',
+  },
+  'puzzle.mate_in': {
+    description:
+      'Number of moves the solver needs to give checkmate, proven by replaying the solution',
+    computed: true,
+    minVerification: 'single_source',
+  },
+  'puzzle.themes': {
+    description: 'Tactical themes of the puzzle',
+    computed: false,
+    minVerification: 'single_source',
+  },
+  'puzzle.rating': {
+    description: 'Difficulty rating of the puzzle',
+    computed: false,
+    minVerification: 'single_source',
+  },
+  // Operator-attested entries, for example an XLChess release (module 1.22). The source is official.
+  'entry.title': {
+    description: 'Title of the update',
+    computed: false,
+    minVerification: 'single_source',
+  },
+  'entry.summary': {
+    description: 'What the update says, as entered by an administrator',
+    computed: false,
+    minVerification: 'single_source',
+  },
+  'entry.version': {
+    description: 'Version or release tag of the update',
+    computed: false,
+    minVerification: 'single_source',
+  },
+  'entry.date': {
+    description: 'Release date of the update',
+    computed: false,
+    minVerification: 'single_source',
+  },
+  'entry.url': {
+    description: 'Official link for the update',
+    computed: false,
+    minVerification: 'single_source',
+  },
 } as const satisfies Record<string, FactDefinition>;
 
 export type FactKey = keyof typeof FACT_CATALOGUE;
@@ -138,6 +191,16 @@ export const ResearchSubject = z
       .object({ sourceId: z.string().regex(/^D\d+$/), externalId: z.string().min(1) })
       .strict()
       .optional(),
+    /** The puzzle a puzzle post is about (module 1.22). */
+    puzzleRef: z
+      .object({ sourceId: z.string().regex(/^D\d+$/), externalId: z.string().min(1) })
+      .strict()
+      .optional(),
+    /** The operator entry an update post is about (module 1.22). */
+    entryRef: z
+      .object({ sourceId: z.string().regex(/^D\d+$/), externalId: z.string().min(1) })
+      .strict()
+      .optional(),
   })
   .strict();
 export type ResearchSubject = z.infer<typeof ResearchSubject>;
@@ -182,7 +245,7 @@ export interface SourceFailure {
 }
 
 export interface PackageIssue {
-  code: 'pgn_invalid' | 'result_mismatch';
+  code: 'pgn_invalid' | 'result_mismatch' | 'puzzle_invalid';
   url: string;
   detail: string;
 }
