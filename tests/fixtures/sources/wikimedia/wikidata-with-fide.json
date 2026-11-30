@@ -1,0 +1,33 @@
+{
+  "search": {
+    "query": {
+      "search": [{ "ns": 0, "title": "Q28056817" }]
+    }
+  },
+  "entities": {
+    "entities": {
+      "Q28056817": {
+        "claims": {
+          "P1440": [
+            {
+              "rank": "normal",
+              "mainsnak": { "datavalue": { "value": "46616543", "type": "string" } }
+            }
+          ],
+          "P18": [
+            {
+              "rank": "normal",
+              "mainsnak": { "datavalue": { "value": "Gukesh_2026_CCBYSA.jpg", "type": "string" } }
+            }
+          ],
+          "P373": [
+            {
+              "rank": "normal",
+              "mainsnak": { "datavalue": { "value": "Gukesh D", "type": "string" } }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

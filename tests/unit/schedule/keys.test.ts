@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { gameIdentityKey, materialHash } from '../../../packages/shared/src/events/identity.js';
+import type { GameCompletedPayload } from '../../../packages/shared/src/events/payloads.js';
 import {
   isoWeekLabel,
   renderDedupeKey,
@@ -55,5 +57,47 @@ describe('dedupe keys and labels', () => {
         week: '2026-W47',
       }),
     ).toThrow(RangeError);
+  });
+
+  it('[AC-02] produces one stable key across two sources, re-delivery, and result corrections', () => {
+    const k1 = gameIdentityKey('wcc-2026', 'classical', 7);
+    const k2 = gameIdentityKey('wcc-2026', 'classical', 7);
+    expect(k1).toBe('wcc-2026:game-7:result');
+    expect(k1).toBe(k2);
+
+    const basePayload: GameCompletedPayload = {
+      kind: 'game_completed',
+      postTypeId: '1.1',
+      identityKey: k1,
+      occurredAt: '2026-11-20T14:00:00Z',
+      cycleKey: 'wcc-2026',
+      gameNumber: 7,
+      gameKind: 'classical',
+      result: '1-0',
+      players: {
+        white: { name: 'Gukesh D' },
+        black: { name: 'Sindarov J' },
+      },
+      scoreAfter: { a: 4, b: 3 },
+      verification: 'verified',
+      sourceIds: ['D1'],
+    };
+
+    // Re-delivery from a second source / different retrieved timestamp keeps the same materialHash
+    const redelivered: GameCompletedPayload = {
+      ...basePayload,
+      occurredAt: '2026-11-20T14:05:00Z',
+      sourceIds: ['D3'],
+    };
+    expect(materialHash(redelivered)).toBe(materialHash(basePayload));
+
+    // Corrected result keeps the same identityKey/dedupeKey while changing materialHash (bumps version)
+    const corrected: GameCompletedPayload = {
+      ...basePayload,
+      result: '1/2-1/2',
+      scoreAfter: { a: 3.5, b: 3.5 },
+    };
+    expect(corrected.identityKey).toBe(basePayload.identityKey);
+    expect(materialHash(corrected)).not.toBe(materialHash(basePayload));
   });
 });

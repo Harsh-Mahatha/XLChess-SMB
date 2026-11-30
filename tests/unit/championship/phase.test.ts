@@ -251,4 +251,97 @@ describe('detectPhase', () => {
     expect(res.next).toBe('post_tournament');
     expect(res.flags).toEqual([]);
   });
+
+  it('[AC-02][AC-04] respects exact boundary instants, 1s clock skew, rest days, postponements, tiebreaks, and zero games', () => {
+    // 1 second before start window (-24h - 1s) -> premature_start
+    const justBeforeWindow = detectPhase(
+      input({
+        now: new Date(BASE_START.getTime() - 24 * 3_600_000 - 1000),
+        feedStatus: 'in_progress',
+      }),
+    );
+    expect(justBeforeWindow.next).toBe('pre_tournament');
+    expect(justBeforeWindow.flags.map((f) => f.kind)).toContain('premature_start');
+
+    // Exact boundary (-24h) -> tournament
+    const exactStartWindow = detectPhase(
+      input({
+        now: new Date(BASE_START.getTime() - 24 * 3_600_000),
+        feedStatus: 'in_progress',
+      }),
+    );
+    expect(exactStartWindow.next).toBe('tournament');
+
+    // 1 second after late grace (+24h + 1s) -> late_start; at exact +24h -> no flag yet
+    expect(
+      detectPhase(
+        input({ now: new Date(BASE_START.getTime() + 24 * 3_600_000), feedStatus: 'upcoming' }),
+      ).flags,
+    ).toEqual([]);
+    expect(
+      detectPhase(
+        input({
+          now: new Date(BASE_START.getTime() + 24 * 3_600_000 + 1000),
+          feedStatus: 'upcoming',
+        }),
+      ).flags.map((f) => f.kind),
+    ).toContain('late_start');
+
+    // Zero registered games at exact scheduledStart with upcoming feed -> stays pre_tournament without flags
+    const zeroGames = detectPhase(
+      input({
+        now: BASE_START,
+        feedStatus: 'upcoming',
+        anyGameObserved: false,
+        classical: { total: 14, confirmed: 0, observedFinal: 0 },
+      }),
+    );
+    expect(zeroGames.next).toBe('pre_tournament');
+    expect(zeroGames.flags).toEqual([]);
+
+    // Rest day / postponed game during tournament: stays tournament without overdue flag before +48h
+    const restDay = detectPhase(
+      input({
+        now: new Date('2026-11-25T10:00:00Z'),
+        phase: 'tournament',
+        feedStatus: 'in_progress',
+        anyGameObserved: true,
+        classical: { total: 14, confirmed: 4, observedFinal: 4 },
+        score: { a: 2, b: 2 },
+      }),
+    );
+    expect(restDay.next).toBe('tournament');
+    expect(restDay.flags).toEqual([]);
+
+    // 1s before overdue (+48h) vs 1s after overdue (+48h + 1s)
+    expect(
+      detectPhase(
+        input({
+          now: new Date(BASE_END.getTime() + 48 * 3_600_000),
+          phase: 'tournament',
+          feedStatus: 'in_progress',
+        }),
+      ).flags,
+    ).toEqual([]);
+    expect(
+      detectPhase(
+        input({
+          now: new Date(BASE_END.getTime() + 48 * 3_600_000 + 1000),
+          phase: 'tournament',
+          feedStatus: 'in_progress',
+        }),
+      ).flags.map((f) => f.kind),
+    ).toContain('overdue_conclusion');
+
+    // Backwards correction attempt while in post_tournament: never regresses
+    const backwards = detectPhase(
+      input({
+        now: new Date('2026-12-06T10:00:00Z'),
+        phase: 'post_tournament',
+        feedStatus: 'in_progress',
+        classical: { total: 14, confirmed: 13, observedFinal: 13 },
+      }),
+    );
+    expect(backwards.next).toBe('post_tournament');
+  });
 });

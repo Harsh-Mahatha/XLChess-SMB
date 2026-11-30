@@ -44,9 +44,12 @@ export async function processJob(deps: WorkflowDeps, job: JobRow): Promise<RunOu
   let outcome: RunOutcome;
   try {
     const result = await executeJob(deps, job);
+    await deps.onStep?.('after_execute', job);
     const done = await completeJob(deps.db, job.id, leaseId, result, nowOf(deps));
     outcome = { jobId: job.id, kind: job.kind, outcome: done.outcome };
+    await deps.onStep?.('after_complete', job);
   } catch (err) {
+    if (err instanceof Error && err.name === 'SimulatedCrash') throw err;
     const c = classifyError(err);
     const failed = await failJob(deps.db, job.id, leaseId, {
       ...c,

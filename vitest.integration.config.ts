@@ -9,6 +9,7 @@ export default defineConfig({
   test: {
     include: ['tests/integration/**/*.test.ts'],
     environment: 'node',
+    setupFiles: ['tests/support/no-network.ts'],
     globalSetup: ['tests/integration/db/global-setup.ts'],
     fileParallelism: false, // every file rebuilds the same `smb` schema
     testTimeout: 30_000,

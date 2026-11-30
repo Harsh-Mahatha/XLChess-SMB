@@ -22,6 +22,8 @@ export function parseRetryAfter(value: string | null, now = Date.now()): number 
   return Number.isNaN(at) ? undefined : Math.max(0, at - now);
 }
 
+const MAX_RATE_LIMIT_PAUSE_MS = 5 * 60_000;
+
 /**
  * GET with a timeout, retries with exponential backoff and jitter for network errors and 5xx, and a
  * source-wide pause on 429. All failures surface as SourceError; a non-2xx response is never returned.
@@ -46,7 +48,8 @@ export function createHttpFetcher(opts: HttpOptions): HttpFetcher {
     }
     if (res.status === 429) {
       const wait = parseRetryAfter(res.headers.get('retry-after')) ?? limits.rateLimitBackoffMs;
-      const pause = Math.max(wait, limits.rateLimitBackoffMs);
+      const cap = Math.max(limits.rateLimitBackoffMs, MAX_RATE_LIMIT_PAUSE_MS);
+      const pause = Math.min(Math.max(wait, limits.rateLimitBackoffMs), cap);
       opts.limiter.blockFor(pause);
       throw new SourceError('rate_limited', sourceId, `rate limited by provider (${url})`, {
         retryAfterMs: pause,

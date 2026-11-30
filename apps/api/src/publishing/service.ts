@@ -26,6 +26,8 @@ export interface PublishDeps {
   logger: Logger;
   now?: () => Date;
   jobId?: string;
+  /** Optional test seam invoked right after calling the channel publisher and before persisting the outcome. */
+  onAfterSend?: (publicationId: string) => void | Promise<void>;
 }
 
 export const PUBLISH_TRANSITIONS = {
@@ -522,6 +524,7 @@ async function sendPublication(
     publishError = err as PublishError | Error;
   }
   const finishedAt = deps.now ? deps.now() : new Date();
+  if (deps.onAfterSend) await deps.onAfterSend(publicationId);
 
   // -----------------------------------------------------------------------------------------------
   // Transaction 2: Record result

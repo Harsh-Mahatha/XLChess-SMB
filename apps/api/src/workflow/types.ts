@@ -26,6 +26,8 @@ export interface WorkflowDeps {
   now?: () => Date;
   /** Lease lengths in seconds. A step that outlives its lease is re-queued, so these must exceed the slowest step. */
   leaseSeconds?: { server?: number; gpu?: number };
+  /** Optional test seam invoked around job execution (used for deterministic crash-recovery tests). */
+  onStep?: (stage: 'after_execute' | 'after_complete', job: { id: string; kind: string }) => void | Promise<void>;
 }
 
 export const nowOf = (deps: Pick<WorkflowDeps, 'now'>): Date =>

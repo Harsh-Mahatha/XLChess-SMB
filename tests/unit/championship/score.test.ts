@@ -29,4 +29,30 @@ describe('championship scoring', () => {
     expect(uniqueWinner({ a: 7.5, b: 6.5 })).toBe('a');
     expect(uniqueWinner({ a: 6.5, b: 7.5 })).toBe('b');
   });
+
+  it('[AC-04] computes a 14-game match ending 7.5 to 6.5, forfeits/unplayed, and flips on result correction', () => {
+    const match14: ScoredGame[] = [
+      ...Array.from({ length: 12 }, (_, idx) => ({
+        kind: 'classical' as const,
+        state: 'confirmed' as const,
+        result: '1/2-1/2' as const,
+        whitePlayer: (idx % 2 === 0 ? 'a' : 'b') as 'a' | 'b',
+      })),
+      { kind: 'classical', state: 'confirmed', result: '1-0', whitePlayer: 'a' }, // A wins game 13 (forfeit or decisive)
+      { kind: 'classical', state: 'confirmed', result: '1/2-1/2', whitePlayer: 'b' },
+    ];
+    const score = matchScore(match14, 'classical');
+    expect(score).toEqual({ a: 7.5, b: 6.5, confirmed: 14 });
+    expect(clinched(score, 14)).toBe('a');
+    expect(uniqueWinner(score)).toBe('a');
+
+    // If game 13 result flips after a correction from 1-0 to 0-1, B wins 7.5-6.5 instead
+    const corrected: ScoredGame[] = match14.map((g, idx) =>
+      idx === 12 ? { ...g, result: '0-1' } : g,
+    );
+    const flipped = matchScore(corrected, 'classical');
+    expect(flipped).toEqual({ a: 6.5, b: 7.5, confirmed: 14 });
+    expect(clinched(flipped, 14)).toBe('b');
+    expect(uniqueWinner(flipped)).toBe('b');
+  });
 });

@@ -1,0 +1,42 @@
+{
+  "cycle": {
+    "id": "00000000-0000-4000-8000-000000001001",
+    "cycle_key": "world-championship-2026",
+    "title": "FIDE World Championship 2026",
+    "official_url": "https://worldchampionship.fide.com/",
+    "venue": "Dubai",
+    "scheduled_start": "2026-11-10T10:00:00.000Z",
+    "scheduled_end": "2026-12-01T10:00:00.000Z",
+    "total_games": 14,
+    "player_a": { "name": "Gukesh D", "fideId": "46616543", "title": "GM", "federation": "IND" },
+    "player_b": { "name": "Sindarov J", "fideId": "14205483", "title": "GM", "federation": "UZB" },
+    "confirmed_start": "2026-11-10T10:00:00.000Z",
+    "confirmed_end": null,
+    "winner": null,
+    "next_cycle": null,
+    "updated_at": "2026-11-20T15:00:00.000Z"
+  },
+  "games": [
+    {
+      "id": "00000000-0000-4000-8000-000000002007",
+      "kind": "classical",
+      "game_number": 7,
+      "idempotency_key": "world-championship-2026:game-7:result",
+      "state": "confirmed",
+      "scheduled_at": "2026-11-20T10:00:00.000Z",
+      "white_player": "a",
+      "result": "1-0",
+      "d3_game_id": "game7xyz",
+      "d3_round_id": "round7id",
+      "round_label": "7",
+      "round_name": "Game 7",
+      "round_url": "https://worldchampionship.fide.com/game-7",
+      "pgn": "[Event \"FIDE World Championship 2026\"]\n[Round \"7\"]\n[White \"Gukesh D\"]\n[Black \"Sindarov J\"]\n[Result \"1-0\"]\n\n1. e4 e5 2. Nf3 Nc6 1-0\n",
+      "played_at": "2026-11-20T14:30:00.000Z",
+      "confirmed_at": "2026-11-20T14:45:00.000Z",
+      "confirmed_by": "xlchess-admin-1",
+      "confirmation_basis": "official_entry",
+      "result_version": 1
+    }
+  ]
+}

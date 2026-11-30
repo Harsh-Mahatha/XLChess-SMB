@@ -4,9 +4,20 @@ import { buildStatus, startHeartbeat } from '../../../apps/worker/src/heartbeat.
 import { pairWithServer } from '../../../apps/worker/src/pairing.js';
 import { GpuStageRunner } from '../../../apps/worker/src/stages.js';
 import {
+  ClaimRequest,
+  ClaimedJob,
+  CompleteRequest,
+  CompleteResponse,
+  FailRequest,
+  HeartbeatRequest,
+  HeartbeatResponse,
+  SelfTestResultWire,
+  WorkerConfigResponse,
+  WorkerDesiredState,
   WorkerPairRequest,
   WorkerPairResponse,
   WorkerStatusRequest,
+  WorkerStatusResponse,
 } from '../../../packages/shared/src/index.js';
 import { Events, FakeGpu, FakeImage, FakeLlm } from './helpers.js';
 
@@ -230,5 +241,126 @@ describe('shared worker contract', () => {
     expect(
       WorkerPairResponse.safeParse({ workerId: 'w', deviceToken: 'a-long-enough-token' }).success,
     ).toBe(true);
+  });
+
+  it('rejects extra fields, wrong types, oversize strings/arrays, and negative usage across all wire schemas', () => {
+    const uuid = '00000000-0000-4000-8000-000000000001';
+
+    const validPairReq = {
+      pairingCode: 'ABCD-1234',
+      workerVersion: '0.1.0',
+      hostname: 'pc',
+      os: 'win32',
+      gpu: null,
+    };
+    const validPairRes = { workerId: 'w_1', deviceToken: 't'.repeat(20) };
+    const validStatusReq = {
+      workerVersion: '0.1.0',
+      startedAt: '2026-11-20T00:00:00Z',
+      ollamaUp: true,
+      models: { llm: 'llama3', image: 'none' },
+      gpu: null,
+    };
+    const validDesired = {
+      paused: false,
+      concurrency: 1 as const,
+      pollSeconds: 10,
+      heartbeatSeconds: 60,
+      leaseSeconds: 300,
+      updateRequired: false,
+      targetWorkerVersion: null,
+    };
+    const validConfigRes = {
+      ...validDesired,
+      promptVersions: { candidate: 'v1' },
+      models: { llm: 'llama3', image: 'none' },
+    };
+    const validClaimReq = {
+      protocolVersion: 1,
+      workerVersion: '0.1.0',
+      promptVersions: { candidate: 'v1' },
+    };
+    const validClaimedJob = {
+      kind: 'worker_selftest' as const,
+      jobId: uuid,
+      leaseId: uuid,
+      leaseExpiresAt: '2026-11-20T00:05:00Z',
+      attempt: 1,
+    };
+    const validHbReq = { leaseId: uuid };
+    const validHbRes = { cancel: false };
+    const validCompleteReq = { leaseId: uuid, result: {}, durationMs: 120 };
+    const validCompleteRes = { outcome: 'completed' as const };
+    const validFailReq = { leaseId: uuid, code: 'oops', message: 'failed', retryable: true };
+
+    const strictPairs: Array<[string, { safeParse: (v: unknown) => { success: boolean } }, Record<string, unknown>]> = [
+      ['WorkerPairRequest', WorkerPairRequest, validPairReq],
+      ['WorkerPairResponse', WorkerPairResponse, validPairRes],
+      ['WorkerStatusRequest', WorkerStatusRequest, validStatusReq],
+      ['WorkerDesiredState', WorkerDesiredState, validDesired],
+      ['WorkerStatusResponse', WorkerStatusResponse, { paused: false }],
+      ['WorkerConfigResponse', WorkerConfigResponse, validConfigRes],
+      ['ClaimRequest', ClaimRequest, validClaimReq],
+      ['ClaimedJob', ClaimedJob, validClaimedJob],
+      ['HeartbeatRequest', HeartbeatRequest, validHbReq],
+      ['HeartbeatResponse', HeartbeatResponse, validHbRes],
+      ['CompleteRequest', CompleteRequest, validCompleteReq],
+      ['CompleteResponse', CompleteResponse, validCompleteRes],
+      ['FailRequest', FailRequest, validFailReq],
+    ];
+
+    for (const [name, schema, valid] of strictPairs) {
+      expect(schema.safeParse(valid).success, `${name} valid`).toBe(true);
+      expect(schema.safeParse({ ...valid, extraField: 1 }).success, `${name} extraField`).toBe(
+        false,
+      );
+    }
+
+    // Wrong types
+    expect(ClaimRequest.safeParse({ ...validClaimReq, protocolVersion: '1' }).success).toBe(false);
+    expect(HeartbeatResponse.safeParse({ cancel: 'no' }).success).toBe(false);
+
+    // Oversize strings
+    expect(
+      WorkerPairRequest.safeParse({ ...validPairReq, hostname: 'x'.repeat(300) }).success,
+    ).toBe(false);
+    expect(
+      FailRequest.safeParse({ ...validFailReq, message: 'm'.repeat(4001) }).success,
+    ).toBe(false);
+
+    // Oversize array / map
+    expect(
+      SelfTestResultWire.safeParse({
+        ok: true,
+        steps: Array.from({ length: 101 }, () => ({})),
+        durationMs: 10,
+      }).success,
+    ).toBe(false);
+    const hugePrompts = Object.fromEntries(
+      Array.from({ length: 51 }, (_, i) => [`k${i}`, 'v']),
+    );
+    expect(ClaimRequest.safeParse({ ...validClaimReq, promptVersions: hugePrompts }).success).toBe(
+      false,
+    );
+
+    // Negative numbers in usage are refused
+    expect(
+      CompleteRequest.safeParse({
+        ...validCompleteReq,
+        usage: { llm: { calls: -1, durationMs: 10, promptTokens: 5, completionTokens: 5 } },
+      }).success,
+    ).toBe(false);
+    expect(
+      CompleteRequest.safeParse({
+        ...validCompleteReq,
+        usage: { gpuMs: -10 },
+      }).success,
+    ).toBe(false);
+    expect(
+      FailRequest.safeParse({
+        ...validFailReq,
+        usage: { llm: { calls: 1, durationMs: -1, promptTokens: 0, completionTokens: 0 } },
+      }).success,
+    ).toBe(false);
   });
 });

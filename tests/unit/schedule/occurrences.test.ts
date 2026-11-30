@@ -148,4 +148,81 @@ describe('schedule occurrences and rule evaluation', () => {
       'base|UTC|interval|1440',
     );
   });
+
+  it('[AC-02] evaluates Friday 09:00 across Europe/London, America/New_York, and Asia/Kolkata', () => {
+    const rule: TimedRule = { kind: 'weekly', day: 'fri', time: '09:00' };
+    const after = new Date('2026-07-09T00:00:00Z');
+    const upTo = new Date('2026-07-11T00:00:00Z');
+    const anchor = new Date('2026-07-01T00:00:00Z');
+
+    // July 10 2026 is Friday: BST (+1), EDT (-4), IST (+5:30)
+    expect(occurrencesBetween(rule, 'Europe/London', after, upTo, anchor).map((d) => d.toISOString())).toEqual([
+      '2026-07-10T08:00:00.000Z',
+    ]);
+    expect(
+      occurrencesBetween(rule, 'America/New_York', after, upTo, anchor).map((d) => d.toISOString()),
+    ).toEqual(['2026-07-10T13:00:00.000Z']);
+    expect(occurrencesBetween(rule, 'Asia/Kolkata', after, upTo, anchor).map((d) => d.toISOString())).toEqual([
+      '2026-07-10T03:30:00.000Z',
+    ]);
+  });
+
+  it('[AC-02] fires autumn fall-back 01:30 rule once and never skips 09:00 across spring-forward', () => {
+    const anchor = new Date('2026-01-01T00:00:00Z');
+    // Autumn overlap in America/New_York on 2026-11-01: 01:30 occurs twice in wall time, must fire once (first EDT = 05:30Z).
+    const fallRule: TimedRule = { kind: 'daily', time: '01:30' };
+    const fall = occurrencesBetween(
+      fallRule,
+      'America/New_York',
+      new Date('2026-10-31T20:00:00Z'),
+      new Date('2026-11-02T00:00:00Z'),
+      anchor,
+    );
+    expect(fall.map((d) => d.toISOString())).toEqual(['2026-11-01T05:30:00.000Z']);
+
+    // Spring-forward 2026-03-08: 09:00 is outside the 02:00-03:00 gap and is never skipped.
+    const morningRule: TimedRule = { kind: 'daily', time: '09:00' };
+    const spring = occurrencesBetween(
+      morningRule,
+      'America/New_York',
+      new Date('2026-03-07T15:00:00Z'),
+      new Date('2026-03-09T12:00:00Z'),
+      anchor,
+    );
+    expect(spring.map((d) => d.toISOString())).toEqual(['2026-03-08T13:00:00.000Z']);
+  });
+
+  it('[AC-02] handles 29 Feb leap-year boundary, Dec 31 -> Jan 1 year boundary, and past-rule creation', () => {
+    const daily: TimedRule = { kind: 'daily', time: '09:00' };
+    const leap = occurrencesBetween(
+      daily,
+      'UTC',
+      new Date('2024-02-28T10:00:00Z'),
+      new Date('2024-03-01T10:00:00Z'),
+      new Date('2024-02-01T00:00:00Z'),
+    );
+    expect(leap.map((d) => d.toISOString())).toEqual([
+      '2024-02-29T09:00:00.000Z',
+      '2024-03-01T09:00:00.000Z',
+    ]);
+
+    const yearBoundary = occurrencesBetween(
+      daily,
+      'UTC',
+      new Date('2026-12-31T08:00:00Z'),
+      new Date('2027-01-01T10:00:00Z'),
+      new Date('2026-12-01T00:00:00Z'),
+    );
+    expect(yearBoundary.map((d) => d.toISOString())).toEqual([
+      '2026-12-31T09:00:00.000Z',
+      '2027-01-01T09:00:00.000Z',
+    ]);
+
+    // Rule created after today's 09:00 occurrence: cursor == createdAt -> past 09:00 not returned, next is tomorrow.
+    const createdAt = new Date('2026-11-20T10:00:00Z');
+    expect(occurrencesBetween(daily, 'UTC', createdAt, createdAt, createdAt)).toEqual([]);
+    expect(nextOccurrence(daily, 'UTC', createdAt, createdAt)?.toISOString()).toBe(
+      '2026-11-21T09:00:00.000Z',
+    );
+  });
 });

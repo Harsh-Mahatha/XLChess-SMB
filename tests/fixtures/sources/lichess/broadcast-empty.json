@@ -1,0 +1,21 @@
+{
+  "tour": {
+    "id": "EMPTY001",
+    "name": "Upcoming Invitational 2026",
+    "url": "https://lichess.org/broadcast/upcoming-invitational-2026/EMPTY001",
+    "dates": [1795161600000, 1795939200000],
+    "info": {
+      "format": "Round Robin",
+      "tc": "90+30",
+      "location": "London"
+    }
+  },
+  "rounds": [
+    {
+      "id": "RND00001",
+      "name": "Round 1",
+      "url": "https://lichess.org/broadcast/upcoming-invitational-2026/round-1/RND00001",
+      "startsAt": 1795161600000
+    }
+  ]
+}

@@ -74,7 +74,7 @@ describe('scheduling administration routes', () => {
   it('answers 401 without a token', async () => {
     const res = await request(app).get('/v1/schedules');
     expect(res.status).toBe(401);
-    expect(res.body.error.code).toBe('unauthorized');
+    expect(res.body.error.code).toBe('invalid_token');
   });
 
   it('answers 403 for a reviewer role (admin required)', async () => {

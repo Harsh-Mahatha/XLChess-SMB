@@ -587,6 +587,12 @@ describe('Publications admin routes', () => {
       const approveRes = await approveRevision(ctx, adminUser, approveInput(f));
       const pubId = approveRes.publications![0]!.id;
 
+      // Isolate this sweep from pending publications left by earlier tests in this file
+      await prisma.publications.updateMany({
+        where: { id: { not: pubId }, status: 'pending' },
+        data: { status: 'cancelled' },
+      });
+
       // Transition pending -> publishing -> uncertain
       await prisma.publications.update({
         where: { id: pubId },

@@ -36,5 +36,5 @@ Each module file holds its scope and done-when, followed by the matching section
 
 - **Home-PC worker not scoped.** The mandatory local AI worker (PowerShell installer, pairing, job leases, XLChess management screens — Development Guide 2.1) is not named in any module. It is attached to 1.1 ("worker boundaries") and 1.17 for now.
 - **Five posts per day (1.22)** conflicts with the Development Guide's "no fixed daily post quota".
-- **"15 V1 acceptance conditions" (1.20)** are not listed in either document.
+- **"15 V1 acceptance conditions" (1.20)** are not listed in either document (proposed draft recorded in `docs/acceptance.md`, pending manager confirmation).
 - **FD section numbers** shown in the planning tool are not confirmed and have been left out; modules were mapped to guide sections by scope.

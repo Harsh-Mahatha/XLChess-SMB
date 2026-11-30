@@ -163,8 +163,16 @@ export type ChannelTexts = z.infer<typeof ChannelTexts>;
 
 export const CandidateDraft = z
   .object({
-    headline: z.string().min(1).max(140),
-    caption: z.string().min(1).max(2000),
+    headline: z
+      .string()
+      .min(1)
+      .max(140)
+      .refine((s) => s.trim().length > 0, 'headline must not be blank'),
+    caption: z
+      .string()
+      .min(1)
+      .max(2000)
+      .refine((s) => s.trim().length > 0, 'caption must not be blank'),
     channelTexts: ChannelTexts,
     /** Every claim the text relies on. The validator checks the text against exactly these. */
     claimKeys: z.array(z.string().min(1)).min(1).max(12),

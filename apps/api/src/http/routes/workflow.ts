@@ -20,7 +20,7 @@ const ListJobsQuery = z.object({
 });
 
 const Id = z.string().uuid();
-const Reprioritise = z.object({ priority: z.number().int().min(0).max(1000) });
+const Reprioritise = z.object({ priority: z.number().int().min(0).max(1000) }).strict();
 
 const iso = (d: Date | null): string | null => (d ? d.toISOString() : null);
 

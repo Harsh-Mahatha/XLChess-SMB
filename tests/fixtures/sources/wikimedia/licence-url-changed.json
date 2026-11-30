@@ -1,0 +1,60 @@
+{
+  "initial": {
+    "batchcomplete": true,
+    "query": {
+      "pages": [
+        {
+          "pageid": 401,
+          "ns": 6,
+          "title": "File:Changing_Licence.jpg",
+          "imageinfo": [
+            {
+              "url": "https://upload.wikimedia.org/wikipedia/commons/2/23/Changing_Licence.jpg",
+              "descriptionurl": "https://commons.wikimedia.org/wiki/File:Changing_Licence.jpg",
+              "width": 2400,
+              "height": 1600,
+              "size": 650000,
+              "mime": "image/jpeg",
+              "sha1": "2222222222222222222222222222222222222222",
+              "extmetadata": {
+                "LicenseShortName": { "value": "CC BY-SA 4.0", "source": "commons-desc-page" },
+                "LicenseUrl": { "value": "https://creativecommons.org/licenses/by-sa/4.0/", "source": "commons-desc-page" },
+                "Artist": { "value": "Jane Photographer", "source": "commons-desc-page" },
+                "AttributionRequired": { "value": "true", "source": "commons-desc-page" }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "changed": {
+    "batchcomplete": true,
+    "query": {
+      "pages": [
+        {
+          "pageid": 401,
+          "ns": 6,
+          "title": "File:Changing_Licence.jpg",
+          "imageinfo": [
+            {
+              "url": "https://upload.wikimedia.org/wikipedia/commons/2/23/Changing_Licence.jpg",
+              "descriptionurl": "https://commons.wikimedia.org/wiki/File:Changing_Licence.jpg",
+              "width": 2400,
+              "height": 1600,
+              "size": 650000,
+              "mime": "image/jpeg",
+              "sha1": "2222222222222222222222222222222222222222",
+              "extmetadata": {
+                "LicenseShortName": { "value": "CC BY-NC-ND 4.0", "source": "commons-desc-page" },
+                "LicenseUrl": { "value": "https://creativecommons.org/licenses/by-nc-nd/4.0/", "source": "commons-desc-page" },
+                "Artist": { "value": "Jane Photographer", "source": "commons-desc-page" },
+                "AttributionRequired": { "value": "true", "source": "commons-desc-page" }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
