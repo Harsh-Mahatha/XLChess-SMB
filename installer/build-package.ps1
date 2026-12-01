@@ -56,9 +56,12 @@ Copy-Item -Path (Join-Path $bundle 'workflows') -Destination (Join-Path $stage '
 @"
 XLChess worker installer $version
 
+Have ready: the SMB API address (it must start with https://) and a fresh pairing code. A code lasts 10 minutes,
+so ask for it just before setup reaches the pairing step (about a minute after you start).
+
 1. Copy this folder to the PC (or unzip it there).
 2. Double-click install.cmd. Allow the administrator prompt.
-3. Type the pairing code the XLChess admin gives you when asked.
+3. Type the API address and the pairing code when asked.
 
 Setup downloads the AI models (a large download) and can take a while. If it stops, run install.cmd again:
 finished steps are not repeated.
@@ -68,7 +71,10 @@ To check the PC without installing anything:  install.cmd -CheckOnly
 
 $zip = Join-Path $OutDir "$name.zip"
 if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
-Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip
+# ZipFile instead of Compress-Archive: Compress-Archive fails with sharing errors when an editor or virus scanner
+# touches the freshly copied files.
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+[IO.Compression.ZipFile]::CreateFromDirectory($stage, $zip)
 $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
 "$hash *$name.zip" | Set-Content -LiteralPath "$zip.sha256" -Encoding ASCII
 

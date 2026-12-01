@@ -138,3 +138,20 @@ Describe 'Test-AcSleepDisabled' {
         Test-AcSleepDisabled -Settings ([pscustomobject]@{ SleepAfter = $null; HibernateAfter = 0 }) | Should Be $true
     }
 }
+
+Describe 'Test-ApiUrlFormat' {
+    It 'accepts an https address and trims the trailing slash' {
+        $r = Test-ApiUrlFormat -Url ' https://smb.example.com/ '
+        $r.Valid | Should Be $true
+        $r.Url | Should Be 'https://smb.example.com'
+    }
+    It 'accepts http only for localhost' {
+        (Test-ApiUrlFormat -Url 'http://localhost:4000').Valid | Should Be $true
+        (Test-ApiUrlFormat -Url 'http://127.0.0.1:4000').Valid | Should Be $true
+        (Test-ApiUrlFormat -Url 'http://smb.example.com').Valid | Should Be $false
+    }
+    It 'rejects an empty value and something that is not an address' {
+        (Test-ApiUrlFormat -Url '').Valid | Should Be $false
+        (Test-ApiUrlFormat -Url 'smb.example.com').Valid | Should Be $false
+    }
+}

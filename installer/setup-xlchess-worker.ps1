@@ -53,6 +53,19 @@ if ($ProgramPath) { $pathArgs.ProgramPath = $ProgramPath }
 $Paths = Get-InstallPaths @pathArgs
 $Manifest = Get-Manifest -Path (Join-Path $InstallerRoot 'manifest.json')
 
+# The SMB API address is needed from the start (the config file, the preflight check and pairing all use it), so it is
+# settled here, before anything is downloaded: from -ApiUrl, from an earlier install, or by asking.
+if (-not $CheckOnly -and -not $ApiUrl -and (Test-Path -LiteralPath $Paths.Config)) {
+    try {
+        $earlier = Read-JsonFile -Path $Paths.Config
+        if ($earlier.PSObject.Properties['apiUrl']) { $ApiUrl = [string]$earlier.apiUrl }
+    } catch { }
+}
+if (-not $CheckOnly -and -not $ApiUrl -and -not $Yes) {
+    $ApiUrl = Read-Host 'SMB API address (for example https://smb.example.com)'
+}
+if ($ApiUrl) { $ApiUrl = $ApiUrl.Trim().TrimEnd('/') }
+
 # Steps in order. Each is { Name; Title; Run } and must be safe to run again (it checks what is already in place).
 # Later milestones append to this list (service, firewall, power, pairing, end-to-end test).
 $Steps = New-Object System.Collections.ArrayList
@@ -65,9 +78,27 @@ Add-Step 'folders' 'Creating folders and settings' {
     New-InstallFolders -Paths $Paths
     Write-WorkerConfig -Paths $Paths -Manifest $Manifest -ApiUrl $ApiUrl
 }
+Add-Step 'stop-worker' 'Stopping the worker if an earlier install is running' {
+    # An update must not replace files, or measure GPU memory, while the old worker holds them.
+    if (Get-WorkerService) {
+        Write-Log -Message 'Stopping the running worker service.'
+        Stop-WorkerService -Paths $Paths
+    } else {
+        Write-Log -Message 'No earlier worker service.'
+    }
+}
 Add-Step 'tools' 'Installing 7-Zip (used to unpack ComfyUI)' { Install-SevenZip -Manifest $Manifest -Paths $Paths }
 Add-Step 'node' 'Installing Node.js' { Install-NodeRuntime -Manifest $Manifest -Paths $Paths }
 Add-Step 'worker' 'Installing the worker' { Install-WorkerFiles -Paths $Paths -InstallerRoot $InstallerRoot }
+Add-Step 'pairing' 'Pairing this PC with XLChess (the pairing code lasts 10 minutes, so this is done before the big downloads)' {
+    if (Test-DeviceTokenPresent -Paths $Paths) { Write-Log -Message 'This PC is already paired.'; return }
+    if (-not $ApiUrl) {
+        Write-Log -Level Warn -Message 'No -ApiUrl was given, so this PC is not paired. Run repair-xlchess-worker.ps1 -NewPairing -ApiUrl <address> later.'
+        return
+    }
+    Write-WorkerConfig -Paths $Paths -Manifest $Manifest -ApiUrl $ApiUrl
+    [void](Invoke-WorkerPairing -Paths $Paths -PairingCode $PairingCode)
+}
 Add-Step 'ollama' 'Installing Ollama (text model runtime)' { Install-OllamaRuntime -Manifest $Manifest -Paths $Paths }
 Add-Step 'llm-model' "Downloading the text model ($($Manifest.models.llm.name))" { Install-OllamaModel -Manifest $Manifest -Paths $Paths }
 Add-Step 'comfyui' 'Installing ComfyUI (image model runtime)' { Install-ComfyRuntime -Manifest $Manifest -Paths $Paths }
@@ -93,36 +124,19 @@ Add-Step 'power' 'Keeping the PC awake while plugged in' {
     }
     Write-Log -Message 'Recommended once: in the BIOS/UEFI, set "Restore on AC power loss" to "Power On" so the PC starts again after a power cut.'
 }
-Add-Step 'pairing' 'Pairing this PC with XLChess' {
-    if (Test-DeviceTokenPresent -Paths $Paths) { Write-Log -Message 'This PC is already paired.'; return }
-    $url = $ApiUrl
-    if (-not $url -and (Test-Path -LiteralPath $Paths.Config)) {
-        $saved = Read-JsonFile -Path $Paths.Config
-        if ($saved.PSObject.Properties['apiUrl']) { $url = [string]$saved.apiUrl }
-    }
-    if (-not $url) {
-        if ($Yes) {
-            Write-Log -Level Warn -Message 'No -ApiUrl was given, so this PC is not paired. Run repair-xlchess-worker.ps1 -NewPairing -ApiUrl <address> later.'
-            return
-        }
-        $url = Read-Host 'SMB API address (for example https://smb.example.com)'
-    }
-    Write-WorkerConfig -Paths $Paths -Manifest $Manifest -ApiUrl $url
-    [void](Invoke-WorkerPairing -Paths $Paths -PairingCode $PairingCode)
-}
 Add-Step 'service' 'Installing and starting the worker service' {
     Install-ManagementScripts -Paths $Paths -InstallerRoot $InstallerRoot
-    Install-WorkerService -Manifest $Manifest -Paths $Paths -Account Virtual
     Register-WatchdogTask -Paths $Paths
     Register-Shortcuts -Paths $Paths
 
     $needGpu = -not $SkipGpuChecks
+    $paired = Test-DeviceTokenPresent -Paths $Paths
+    $health = $null
     foreach ($account in 'Virtual', 'LocalSystem') {
         if ($account -eq 'LocalSystem') {
-            Write-Log -Level Warn -Message 'The worker could not see the GPU from the limited service account; switching to the LocalSystem account.'
             Stop-WorkerService -Paths $Paths
-            Install-WorkerService -Manifest $Manifest -Paths $Paths -Account LocalSystem
         }
+        Install-WorkerService -Manifest $Manifest -Paths $Paths -Account $account
         $started = Get-Date
         Start-WorkerService -Paths $Paths
         Write-Log -Message 'Waiting for the worker to report healthy...'
@@ -130,10 +144,33 @@ Add-Step 'service' 'Installing and starting the worker service' {
         if (-not $health) {
             throw "The service started but the worker did not report healthy. See the logs in $($Paths.Logs)."
         }
-        if ($health.gpu -or -not $needGpu) { break }
-        if ($account -eq 'LocalSystem') { throw 'The worker service cannot see the GPU (nvidia-smi). Check the NVIDIA driver and run the installer again.' }
+        $problem = $null
+        if ($needGpu -and -not $health.gpu) {
+            $problem = 'The worker could not see the GPU (nvidia-smi) from the limited service account.'
+        }
+        if (-not $problem -and $paired) {
+            # The token is read a moment after the worker starts; give it time, then look at what the worker said.
+            Start-Sleep -Seconds 15
+            if (Test-WorkerLogShowsUnpaired -Paths $Paths -Since $started) {
+                $problem = 'The worker could not read the device token from the limited service account.'
+            }
+        }
+        if (-not $problem) { break }
+        if ($account -eq 'LocalSystem') {
+            throw "$problem Check the NVIDIA driver and the logs in $($Paths.Logs), then run the installer again."
+        }
+        Write-Log -Level Warn -Message "$problem Switching to the LocalSystem account."
     }
     Write-Log -Level Ok -Message "Worker is running (version $($health.version))."
+
+    if ($paired -and $ApiUrl) {
+        $access = Test-WorkerApiAccess -Paths $Paths -ApiUrl $ApiUrl
+        if ($access.Ok) {
+            Write-Log -Level Ok -Message "The SMB API accepted this PC (paused: $($access.Paused), update required: $($access.UpdateRequired))."
+        } else {
+            Write-Log -Level Warn -Message "The SMB API check from this PC failed: $($access.Message)"
+        }
+    }
 }
 
 function Confirm-Action {
@@ -204,6 +241,9 @@ try {
     Write-Log -Message "If the worker ever stops: Start menu > '$((Split-Path -Leaf (Get-ShortcutFolder)))' > 'Restart XLChess Worker'."
     Write-Log -Message "Status and support report: Start menu > '$((Split-Path -Leaf (Get-ShortcutFolder)))' > 'XLChess Worker Status'."
     Write-Log -Message "Logs: $($Paths.Logs)"
+    if ($paired) {
+        Write-Log -Message 'Next, in XLChess (or with npm run workers:list on the API host): the worker should show as online, and its first job (worker_selftest) should succeed within a few minutes.'
+    }
     exit 0
 } catch {
     Write-Log -Level Error -Message $_.Exception.Message

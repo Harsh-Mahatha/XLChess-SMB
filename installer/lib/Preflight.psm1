@@ -328,8 +328,13 @@ function Invoke-Preflight {
     [void]$results.Add((Get-NetworkCheck -Hosts $netHosts))
 
     $api = $null
-    if ($ApiUrl) { $api = Test-ApiReachable -Url $ApiUrl }
-    [void]$results.Add((Get-ApiCheck -Api $api))
+    $apiFormat = $(if ($ApiUrl) { Test-ApiUrlFormat -Url $ApiUrl } else { $null })
+    if ($apiFormat -and -not $apiFormat.Valid) {
+        [void]$results.Add((New-CheckResult 'SMB API' 'Fail' $apiFormat.Message 'Run the installer again with -ApiUrl https://<smb-api-host>.'))
+    } else {
+        if ($ApiUrl) { $api = Test-ApiReachable -Url $ApiUrl }
+        [void]$results.Add((Get-ApiCheck -Api $api))
+    }
 
     $inUse = @($req.ports | ForEach-Object { Test-PortInUse -Port ([int]$_) } | Where-Object { $null -ne $_ })
     [void]$results.Add((Get-PortCheck -InUse $inUse -OwnedPathPrefixes @($Paths.Program, $Paths.Data)))
