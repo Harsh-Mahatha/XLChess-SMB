@@ -86,7 +86,7 @@ async function makeSourceFetch() {
     if (url.includes('broadcast/XtrsoyoQ')) {
       if (url.endsWith('.pgn')) {
         return new Response(
-          `[Event "World Championship 2026"]\n[Site "https://lichess.org/broadcast/wcc-2026/R7/mapcPrAc"]\n[GameURL "https://lichess.org/broadcast/wcc-2026/R7/mapcPrAc"]\n[Round "7"]\n[White "Gukesh D"]\n[Black "Sindarov J"]\n[Result "1-0"]\n\n1. e4 e5 1-0\n`,
+          `[Event "World Championship 2026"]\n[Site "https://lichess.org/broadcast/wcc-2026/R7/mapcPrAc"]\n[GameURL "https://lichess.org/broadcast/wcc-2026/R7/mapcPrAc"]\n[Round "7"]\n[White "Gukesh D"]\n[Black "Sindarov J"]\n[Result "1-0"]\n\n1. e4 { [%eval 0.3] } 1... e5 { [%eval 0.2] } 2. Nf3 { [%eval 0.3] } 1-0\n`,
           { status: 200, headers: { 'content-type': 'application/x-chess-pgn' } },
         );
       }
@@ -107,6 +107,12 @@ async function makeSourceFetch() {
               finished: true,
               startsAt: Date.now() - 3600_000,
               finishedAt: Date.now() - 1800_000,
+            },
+            {
+              id: 'R8',
+              name: 'Round 8',
+              url: 'https://lichess.org/broadcast/wcc-2026/R8',
+              startsAt: Date.now() + 86_400_000,
             },
           ],
         }),
@@ -219,7 +225,10 @@ async function buildWfDeps(
   const gateway = createSourceGateway(set.sources, new PrismaSourceRecordStore(prisma), {
     fetchImpl,
     now: () => clock.now(),
-    sleep: async () => {},
+    // The limiter waits for the virtual clock to pass `minIntervalMs`; a no-op sleep would spin forever.
+    sleep: async (ms) => {
+      clock.advance(ms);
+    },
   });
   return {
     db: prisma,
@@ -343,7 +352,15 @@ describe('[AC-13] Crash recovery across all 7 steps, downtime, DB rollback & lea
     const pubId = approved.publications![0]!.id;
 
     // Step 7: Crash right after FakeX receives tweet, before tx 2 persists 'published'.
-    const baseEnv = loadEnv({ NODE_ENV: 'test', SMB_PUBLISH_MODE: 'sandbox' });
+    const baseEnv = loadEnv({
+      NODE_ENV: 'test',
+      SMB_PUBLISH_MODE: 'sandbox',
+      X_API_KEY: 'k',
+      X_API_SECRET: 's',
+      X_ACCESS_TOKEN: 't',
+      X_ACCESS_TOKEN_SECRET: 'ts',
+      X_USER_ID: '123456',
+    });
     const pubCrashDeps: PublishDeps = {
       db: prisma,
       store,
@@ -394,7 +411,8 @@ describe('[AC-13] Crash recovery across all 7 steps, downtime, DB rollback & lea
       pgc,
       `insert into smb.post_types (id, name, enabled) values ('98.1', 'Recovery Schedule', true) returning id`,
     );
-    const baseCfg = loadConfigSet().configs[0]!.config;
+    // Not `configs[0]`: its order follows the files, and a config with a `subject` would need its own resolver.
+    const baseCfg = loadConfigSet().configs.find((c) => c.config.id === '1.1')!.config;
     const cfg = await prisma.post_configs.create({
       data: {
         post_type_id: pt!.id,

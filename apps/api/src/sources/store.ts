@@ -49,7 +49,8 @@ export class InMemorySourceRecordStore implements SourceRecordStore {
  * that record is reused instead of inserting a duplicate row on every poll.
  */
 export class PrismaSourceRecordStore implements SourceRecordStore {
-  constructor(private readonly db: PrismaClient) {}
+  /** Public so adapters that read SMB's own tables (D1, D7) use the same database as the store. */
+  constructor(readonly db: PrismaClient) {}
 
   async save(input: SourceRecordInput): Promise<StoredRecord> {
     const latest = await this.db.source_records.findFirst({

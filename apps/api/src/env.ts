@@ -159,7 +159,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
 
   if (hasAnyXCredentials(env) && env.X_CREDENTIALS_DEPLOYMENT !== env.SMB_DEPLOYMENT) {
     throw new Error(
-      `X credentials are labelled for ${env.X_CREDENTIALS_DEPLOYMENT} but this is ${env.SMB_DEPLOYMENT}`,
+      `X_CREDENTIALS_DEPLOYMENT=${env.X_CREDENTIALS_DEPLOYMENT} does not match SMB_DEPLOYMENT=${env.SMB_DEPLOYMENT}: X credentials are labelled for ${env.X_CREDENTIALS_DEPLOYMENT} but this is ${env.SMB_DEPLOYMENT}`,
     );
   }
   if (env.SMB_DEPLOYMENT === 'production') {
