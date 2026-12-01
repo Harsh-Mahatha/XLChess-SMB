@@ -1,0 +1,105 @@
+name: Deploy SMB API
+
+on:
+  push:
+    branches:
+      - main
+
+concurrency:
+  group: smb-api-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Build and Deploy SMB API
+    runs-on: [self-hosted, linux, x64, xlchess-smb]
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build Docker image
+        run: |
+          docker build --pull \
+            -t xlchess-smb-api:${{ github.sha }} .
+
+      - name: Deploy SMB API
+        env:
+          IMAGE_TAG: xlchess-smb-api:${{ github.sha }}
+        run: |
+          set -euo pipefail
+
+          ENV_FILE="/etc/xlchess-smb/api.env"
+          CONTAINER="xlchess-smb-api"
+
+          if [ ! -r "$ENV_FILE" ]; then
+            echo "Missing environment file: $ENV_FILE"
+            exit 1
+          fi
+
+          OLD_IMAGE=$(docker inspect \
+            --format='{{.Image}}' "$CONTAINER" 2>/dev/null || true)
+
+          docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
+
+          if ! docker run -d \
+            --name "$CONTAINER" \
+            --restart unless-stopped \
+            --env-file "$ENV_FILE" \
+            -e NODE_ENV=production \
+            -e SMB_DEPLOYMENT=production \
+            -p 127.0.0.1:4000:4000 \
+            "$IMAGE_TAG"; then
+
+            echo "Container startup failed."
+
+            if [ -n "$OLD_IMAGE" ]; then
+              docker run -d \
+                --name "$CONTAINER" \
+                --restart unless-stopped \
+                --env-file "$ENV_FILE" \
+                -e NODE_ENV=production \
+                -e SMB_DEPLOYMENT=production \
+                -p 127.0.0.1:4000:4000 \
+                "$OLD_IMAGE"
+            fi
+
+            exit 1
+          fi
+
+          for attempt in $(seq 1 30); do
+            STATUS=$(docker inspect \
+              --format='{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' \
+              "$CONTAINER" 2>/dev/null || true)
+
+            if [ "$STATUS" = "healthy" ]; then
+              echo "SMB API deployed successfully."
+              exit 0
+            fi
+
+            if [ "$STATUS" = "unhealthy" ]; then
+              break
+            fi
+
+            sleep 2
+          done
+
+          echo "Health check failed."
+          docker logs --tail 100 "$CONTAINER" || true
+          docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
+
+          if [ -n "$OLD_IMAGE" ]; then
+            echo "Restoring previous SMB API image."
+
+            docker run -d \
+              --name "$CONTAINER" \
+              --restart unless-stopped \
+              --env-file "$ENV_FILE" \
+              -e NODE_ENV=production \
+              -e SMB_DEPLOYMENT=production \
+              -p 127.0.0.1:4000:4000 \
+              "$OLD_IMAGE"
+          fi
+
+          exit 1
