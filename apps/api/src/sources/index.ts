@@ -4,7 +4,7 @@ import { lichessAdapter } from './lichess/adapter.js';
 import { officialRecordAdapter } from './official/adapter.js';
 import { lichessPuzzlesAdapter } from './lichess/puzzles.js';
 import { operatorEntriesAdapter } from './operator/adapter.js';
-import type { SourceRecordStore } from './store.js';
+import { PrismaSourceRecordStore, type SourceRecordStore } from './store.js';
 import type { ChessDataSource } from './types.js';
 
 export * from './errors.js';
@@ -31,9 +31,20 @@ export function createSourceGateway(
   store: SourceRecordStore,
   extra: Partial<ConstructorParameters<typeof SourceGateway>[0]> = {},
 ): SourceGateway {
+  // D1 and D7 read SMB's own tables. When the store is database-backed they use its database, not the
+  // process-wide client (which needs DATABASE_URL in the environment), so one gateway never mixes databases.
+  const adapters =
+    store instanceof PrismaSourceRecordStore
+      ? [
+          officialRecordAdapter(() => store.db),
+          lichessAdapter,
+          lichessPuzzlesAdapter,
+          operatorEntriesAdapter(() => store.db),
+        ]
+      : ADAPTERS;
   return new SourceGateway({
     registry,
-    adapters: ADAPTERS,
+    adapters,
     store,
     userAgent: USER_AGENT,
     ...extra,

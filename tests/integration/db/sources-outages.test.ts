@@ -203,14 +203,20 @@ describe('[AC-03][AC-13] Source outages in research & workflow', () => {
     };
     await advanceOpportunity(deps, oppId);
 
+    // Earlier tests in this file leave jobs of their own in the queue: judge only this opportunity's job.
+    const [ownJob] = await rows<{ id: string }>(
+      pgc,
+      "select id from smb.jobs where opportunity_id = $1 and kind = 'research_build'",
+      [oppId],
+    );
     const first = await runAvailableJobs(deps, { budget: 5 });
-    expect(first[0]?.outcome).toBe('requeued');
+    expect(first.find((r) => r.jobId === ownJob!.id)?.outcome).toBe('requeued');
 
     // Advance past job backoff, source is now healthy
     outage = false;
     clock.advance({ minutes: 10 });
     const second = await runAvailableJobs(deps, { budget: 5 });
-    expect(second[0]?.outcome).toBe('completed');
+    expect(second.find((r) => r.jobId === ownJob!.id)?.outcome).toBe('completed');
 
     const [pkg] = await rows<{ status: string }>(
       pgc,

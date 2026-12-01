@@ -192,6 +192,27 @@ function Resolve-InstallPaths {
 
 # ---------------------------------------------------------------- misc
 
+function Test-ApiUrlFormat {
+    <#
+    .SYNOPSIS Checks the SMB API address the way the worker will: https only (http is accepted for localhost, for
+    development). Pure: returns @{ Valid; Message; Url } and touches nothing.
+    #>
+    param([string]$Url)
+    if (-not $Url -or -not $Url.Trim()) {
+        return [pscustomobject]@{ Valid = $false; Url = ''; Message = 'No SMB API address was given.' }
+    }
+    $text = $Url.Trim().TrimEnd('/')
+    $uri = $null
+    if (-not [Uri]::TryCreate($text, [UriKind]::Absolute, [ref]$uri) -or -not $uri.Host) {
+        return [pscustomobject]@{ Valid = $false; Url = $text; Message = "'$text' is not a web address. Use the form https://smb.example.com" }
+    }
+    if ($uri.Scheme -eq 'https') { return [pscustomobject]@{ Valid = $true; Url = $text; Message = '' } }
+    if ($uri.Scheme -eq 'http' -and ($uri.Host -eq 'localhost' -or $uri.Host -eq '127.0.0.1')) {
+        return [pscustomobject]@{ Valid = $true; Url = $text; Message = '' }
+    }
+    [pscustomobject]@{ Valid = $false; Url = $text; Message = "The worker only talks to https addresses, so '$text' would be refused. Use https://..." }
+}
+
 function Test-PortInUse {
     param([Parameter(Mandatory)][int]$Port)
     $c = Get-NetTCPConnection -State Listen -LocalPort $Port -ErrorAction SilentlyContinue
@@ -205,4 +226,4 @@ function Test-PortInUse {
 Export-ModuleMember -Function Get-ServiceName, Get-WatchdogTaskName, Get-InstallPaths, Test-IsAdmin,
     Format-Bytes, Initialize-Log, Write-Log, Read-JsonFile, Write-JsonFile, Get-Manifest,
     Get-ManifestDownloadBytes, Get-InstallState, Save-InstallState, Test-StepDone, Set-StepResult,
-    Reset-StepResult, Test-PortInUse, Resolve-InstallPaths
+    Reset-StepResult, Test-PortInUse, Resolve-InstallPaths, Test-ApiUrlFormat

@@ -64,7 +64,9 @@ export function assessGames(
         invalidHashes.push(rec.provenance.payloadHash);
         continue;
       }
-      chosen ??= check;
+      // Key moments come from engine evaluations. Prefer a record that has them over an earlier one that does
+      // not (for example the operator-confirmed record, which carries the result but no evaluated PGN).
+      if (!chosen || (!chosen.hasEvals && check.hasEvals)) chosen = check;
       observations.push({
         sourceId: rec.provenance.sourceId,
         reliability: reliabilityOf(rec.provenance.sourceId),

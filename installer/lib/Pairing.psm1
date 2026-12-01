@@ -99,5 +99,38 @@ function Invoke-WorkerPairing {
     throw "Pairing did not succeed after $MaxAttempts tries. Ask the XLChess admin for a new code and run: repair-xlchess-worker.ps1 -NewPairing"
 }
 
+function Test-WorkerApiAccess {
+    <#
+    .SYNOPSIS Asks the SMB API for this PC's worker configuration with the stored device token. Proves, from the PC,
+    that the address is right, the token is readable and the server accepts it. Never throws.
+    .OUTPUTS @{ Ok; Stage; Message; Paused; UpdateRequired }
+    #>
+    param([Parameter(Mandatory)]$Paths, [Parameter(Mandatory)][string]$ApiUrl)
+    try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch { }
+    $token = $null
+    try {
+        $token = Unprotect-DeviceToken -Base64 ([IO.File]::ReadAllText($Paths.TokenFile))
+    } catch {
+        return [pscustomobject]@{ Ok = $false; Stage = 'token'; Message = "The stored device token cannot be read: $($_.Exception.Message)"; Paused = $null; UpdateRequired = $null }
+    }
+    try {
+        $r = Invoke-RestMethod -Uri ($ApiUrl.TrimEnd('/') + '/worker/v1/config') -Headers @{ Authorization = "Bearer $token" } `
+            -TimeoutSec 20 -UseBasicParsing
+        return [pscustomobject]@{ Ok = $true; Stage = 'api'; Message = 'The SMB API accepted this PC.'; Paused = $r.paused; UpdateRequired = $r.updateRequired }
+    } catch {
+        $status = 0
+        $resp = $_.Exception.PSObject.Properties['Response']
+        if ($resp -and $resp.Value) { try { $status = [int]$resp.Value.StatusCode } catch { } }
+        $advice = switch ($status) {
+            401 { 'The server rejected the device token (revoked or from another database). Ask the admin for a new pairing code and run repair-xlchess-worker.ps1 -NewPairing.' }
+            403 { 'The server refused the request (is the address https and does the API trust its proxy: SMB_TRUST_PROXY?).' }
+            404 { 'The address answers but has no worker endpoints (is the API running with its database and Supabase settings?).' }
+            0   { "The SMB API could not be reached: $($_.Exception.Message)" }
+            default { "The SMB API answered HTTP $status." }
+        }
+        return [pscustomobject]@{ Ok = $false; Stage = 'api'; Message = $advice; Paused = $null; UpdateRequired = $null }
+    }
+}
+
 Export-ModuleMember -Function Protect-DeviceToken, Unprotect-DeviceToken, Save-DeviceToken, Test-DeviceTokenPresent,
-    Get-PairingAdvice, Test-PairingCodeRetryable, ConvertFrom-PairingOutput, Invoke-WorkerPairing
+    Get-PairingAdvice, Test-PairingCodeRetryable, ConvertFrom-PairingOutput, Invoke-WorkerPairing, Test-WorkerApiAccess

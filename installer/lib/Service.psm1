@@ -163,6 +163,29 @@ function Wait-WorkerHealthy {
     $null
 }
 
+function Test-WorkerLogShowsUnpaired {
+    <#
+    .SYNOPSIS True when the running worker logged, since $Since, that it is not paired (it could not read the device
+    token, usually because the service account has no access to the secrets folder). Reads the service log only.
+    #>
+    param([Parameter(Mandatory)]$Paths, [DateTime]$Since = (Get-Date).AddMinutes(-5))
+    $logs = @(Get-ChildItem -LiteralPath $Paths.Logs -Filter 'XLChessWorker*.log' -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -notmatch 'wrapper' } | Sort-Object LastWriteTime -Descending | Select-Object -First 2)
+    $limit = $Since.ToUniversalTime().AddSeconds(-2)
+    foreach ($f in $logs) {
+        $lines = @(Get-Content -LiteralPath $f.FullName -Tail 300 -ErrorAction SilentlyContinue)
+        foreach ($line in $lines) {
+            if ($line -notmatch 'not paired with the SMB API yet') { continue }
+            try {
+                $entry = $line | ConvertFrom-Json
+                $at = [DateTime]::Parse([string]$entry.time, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind)
+                if ($at.ToUniversalTime() -ge $limit) { return $true }
+            } catch { }
+        }
+    }
+    $false
+}
+
 # ---------------------------------------------------------------- watchdog (layer 3)
 
 function Get-WatchdogDecision {
@@ -303,4 +326,4 @@ Export-ModuleMember -Function New-WinswXml, Get-WorkerService, Install-WorkerSer
     Stop-WorkerProcesses, Stop-WorkerService, Get-HealthAgeSeconds, Wait-WorkerHealthy, Get-WatchdogDecision,
     Get-ServiceUptimeSeconds, Register-WatchdogTask, Remove-WatchdogTask, Register-FirewallRules,
     Remove-FirewallRules, Set-ShortcutRunAsAdmin, Get-ShortcutFolder, Register-Shortcuts, Remove-Shortcuts,
-    Install-ManagementScripts, Set-ServiceFolderAccess
+    Install-ManagementScripts, Set-ServiceFolderAccess, Test-WorkerLogShowsUnpaired
