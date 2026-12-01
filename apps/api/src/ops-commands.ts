@@ -38,4 +38,6 @@ export const OPS_COMMANDS: Readonly<Record<string, OpsCommand>> = {
   'workflow:retry': { module: './workflow/cli.js', args: ['retry'] },
   'entries:add': { module: './operator/cli.js', args: ['add'] },
   'entries:list': { module: './operator/cli.js', args: ['list'] },
+  'workers:pairing-code': { module: './workers/cli.js', args: ['pairing-code'] },
+  'workers:list': { module: './workers/cli.js', args: ['list'] },
 };
