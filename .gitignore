@@ -11,3 +11,4 @@ supabase/.temp/
 supabase/.branches/
 .worker-data/
 apps/worker/bundle/
+graphify-out/
